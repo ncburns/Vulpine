@@ -30,6 +30,71 @@ carrier weighs the terrain, remaining health, and available equipment
 when deciding whether to take a safer route or jump straight to the cap.
 
 
+HOW IT WORKS
+
+Vulpine combines spatial analysis, predictive calculations,
+situational awareness, and shared team intelligence to make decisions
+in real time. Each bot independently evaluates its surroundings while
+contributing information that can influence the decisions of its
+teammates.
+
+Map Awareness
+
+Vulpine analyzes the map's geometry, terrain, hazards, and objective
+logic to understand how a match is intended to progress. On maps
+without existing waypoints, it can generate its own navigation
+network, identify strategic positions, and preserve that information
+for future matches.
+
+Adaptive Navigation
+
+Bots continuously evaluate their routes based on distance, exposure,
+known threats, and previous attempts. Teams maintain a short-term
+memory of unsuccessful flag runs, allowing subsequent carriers to
+favor alternative approaches when a particular route becomes heavily
+defended.
+
+Shared Team Intelligence
+
+Bots communicate enemy sentry sightings internally, allowing teammates
+to anticipate threats before encountering them directly. They can
+coordinate attacks from multiple angles, avoid wasting grenades on the
+same target, and adjust their routes around established defenses.
+
+Predictive Movement
+
+Vulpine calculates jump trajectories using velocity, gravity,
+available clearance, and anticipated landing positions. Bots can
+perform rocket jumps, concussion jumps, handheld grenade jumps, air
+strafing, and bunnyhopping while accounting for their health,
+equipment, and surroundings.
+
+Dynamic Combat
+
+Bots evaluate firing angles, projectile trajectories, enemy movement,
+and environmental cover. A Spy can calculate a grenade arc over an
+obstruction, while a Demoman can observe where his pipebombs come to
+rest and adjust subsequent shots to improve accuracy.
+
+Tactical Adaptation
+
+Engineers remember previous sentry placements, evaluate alternative
+firing positions, and adjust their defenses as the battle develops.
+Demomen seek concealment while maintaining awareness of their traps.
+Flag carriers balance speed, survival, and the opportunity to make a
+decisive push.
+
+Coordinated Teamplay
+
+Under favorable conditions, bots can coordinate advanced maneuvers
+such as a Demoman preparing a three-pipe launch for a flag carrier,
+calculating the approach, timing the detonation, and helping propel
+the carrier toward the capture point.
+
+All movement, aiming, weapon usage, and special maneuvers are executed
+through normal player inputs and governed by the game's physics.
+
+
 SETUP FOR AN EXISTING FOXBOT INSTALLATION
 
 1. Exit TFC and stop the server. Back up your current bot DLL and
