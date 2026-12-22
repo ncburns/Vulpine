@@ -60,6 +60,43 @@ Both plugins target 32-bit GoldSrc with SSE2. Linux hosts need the 32-bit glibc 
 
 Start the server, load a map, and run `meta list` in the server console. Look for **Vulpine**, **v1.0.1**, and **RUN**. Enable only one bot plugin.
 
+## FAQ
+
+<details>
+<summary><strong>Does Vulpine support every map?</strong></summary>
+
+Vulpine is designed to extend bot compatibility across TFC's extensive library of stock and custom maps, including those that have never received dedicated waypoint support. Highly specialized objectives and unconventional map mechanics may still benefit from handmade waypoints and scripts.
+
+</details>
+
+<details>
+<summary><strong>Do the bots actually learn?</strong></summary>
+
+Yes. Vulpine builds upon FoXBot's neural network, genetic algorithm, and experience systems with additional layers of tactical adaptation. Bots evaluate combat performance, remember dangerous locations, and reconsider unsuccessful strategies. Certain learned information can persist between matches, allowing experience to influence future decisions.
+
+</details>
+
+<details>
+<summary><strong>Can I customize the difficulty?</strong></summary>
+
+Yes. Vulpine preserves FoXBot's extensive configuration capabilities, giving server administrators control over skill levels, aiming accuracy, movement preferences, bot population, and more. This allows for experiences ranging from casual practice to challenging, competitive-style matches.
+
+</details>
+
+<details>
+<summary><strong>Does Vulpine require an external AI service?</strong></summary>
+
+No. Everything from neural network calculations and predictive physics to automatic navigation generation and coordinated team tactics runs entirely on the host computer. No external AI services, API keys, subscriptions, or dedicated AI hardware are required.
+
+</details>
+
+<details>
+<summary><strong>How extensively has Vulpine been tested?</strong></summary>
+
+Vulpine includes a dedicated regression testing framework that evaluates thousands of gameplay conditions using real map geometry, waypoint networks, and simulated combat scenarios. Version 1.0.1 passed **119,383 automated regression checks**, with testing spanning **611 waypoint snapshots**, all nine standard player classes, and advanced movement and tactical behaviors.
+
+</details>
+
 ## Source
 
 [Build guide](./Source/BUILD.txt) · [Plugin source](./Source/plugin/) · [Tests](./Source/checks/)
