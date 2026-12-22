@@ -48,11 +48,11 @@ inline float gateLag(int stage,const edict_t& door){
         const float speed=door.v.speed>0?door.v.speed:150.f;
         return 45.f/speed+std::clamp(gpGlobals->frametime,0.f,.10f)+gatePlantShift;
     }
-    if(gateTime::clock.map==gateTime::Flood && stage==2){
+    if(gateTime::clock.map==gateTime::Dam && stage==2){
         // Spillway needs a little more lift than Intake at the ditch.
         return .95f;
     }
-    if(gateTime::clock.map==gateTime::Flood && stage==1){
+    if(gateTime::clock.map==gateTime::Dam && stage==1){
         // The Turbines relay lifts both "link" doors their full height
         // plus 12 (lip -12).
         const float height=door.v.size.z>0?door.v.size.z:448.f;
@@ -83,26 +83,26 @@ inline float dropGateLag(const edict_t& door,Vector spot,float delay){
     return std::max(delay,fall+std::clamp(gpGlobals->frametime,.01f,.10f));
 }
 inline bool gateDefense(const bot_t* b){
-    if(enabled())return b->current_team==1 && stageIndex()>=0;
-    return fg5::available() && (fg5::map.kind==fg5::Assault || fg5::map.kind==fg5::Shared)
-        && fg5::map.attacker>=0 && fg5::map.attacker<=1 && b->current_team==1-fg5::map.attacker;
+    if(usesDamLayout())return b->current_team==1 && stageIndex()>=0;
+    return vulpine::profiles::available() && (vulpine::profiles::map.kind==vulpine::profiles::Assault || vulpine::profiles::map.kind==vulpine::profiles::Shared)
+        && vulpine::profiles::map.attacker>=0 && vulpine::profiles::map.attacker<=1 && b->current_team==1-vulpine::profiles::map.attacker;
 }
 // Match only the timed exit for this stage. In particular, "link" is the
-// actual brush target of Floodgate's second gate relay.
+// actual brush target of the second gate relay on the dam map.
 inline bool gateSide(const edict_t* e,int stage,int goal,Vector& out,const char* direct=nullptr){
     const auto& v=e->v;
     if(!v.targetname || !closedGate(e))return false;
     const char* name=STRING(v.targetname);
     const auto& c=gateTime::clock;
     Vector size=v.absmax-v.absmin,mid=(v.absmin+v.absmax)*.5f;
-    if(stage>=0 && stage<3 && (c.map==gateTime::Dust || c.map==gateTime::Flood)){
-        const bool flood=c.map==gateTime::Flood;
-        if(std::strcmp(name,stage==0?"gate_1":stage==2?"gate_5":flood?"link":"gate_3"))return false;
-        out=flood?(stage==0?Vector(0,1,0):stage==1?Vector(1,0,0):Vector(0,-1,0)):
+    if(stage>=0 && stage<3 && (c.map==gateTime::Dust || c.map==gateTime::Dam)){
+        const bool damLayout=c.map==gateTime::Dam;
+        if(std::strcmp(name,stage==0?"gate_1":stage==2?"gate_5":damLayout?"link":"gate_3"))return false;
+        out=damLayout?(stage==0?Vector(0,1,0):stage==1?Vector(1,0,0):Vector(0,-1,0)):
                   (stage==0?Vector(1,0,0):stage==1?Vector(0,-1,0):Vector(0,1,0));
         return true;
     }
-    if(!indexOK(goal) || !fg5::available())return false;
+    if(!indexOK(goal) || !vulpine::profiles::available())return false;
     const bool scheduled=!direct && gateTime::scheduledDoor(name);
     if(direct){
         if(std::strncmp(direct,name,64))return false;
@@ -115,7 +115,7 @@ inline bool gateSide(const edict_t* e,int stage,int goal,Vector& out,const char*
               !std::strstr(name,"barrier") && !std::strstr(name,"Barrier"))))return false;
     // Custom A/D maps need an actual countdown AND a gate crossing on
     // the active attacking route. Ignore spawn doors and remote shortcuts.
-    int team=fg5::map.attacker,at=fg5::map.home[team];
+    int team=vulpine::profiles::map.attacker,at=vulpine::profiles::map.home[team];
     if(!indexOK(at))return false;
     const Vector home=wp(at);
     const bool hatch=size.z<=64 && std::min(size.x,size.y)>size.z && std::min(size.x,size.y)>=64;
@@ -124,7 +124,7 @@ inline bool gateSide(const edict_t* e,int stage,int goal,Vector& out,const char*
     float distance=0;
     for(int k=0;k<64 && indexOK(at) && at!=goal && distance<2000;k++){
         int next=WaypointRouteFromTo(at,goal,team);
-        if(next==at || !fg5::usable(next,team))break;
+        if(next==at || !vulpine::profiles::usable(next,team))break;
         Vector a=wp(at),d=wp(next)-a;
         distance+=d.Length();at=next;
         float delta=DotProduct(d,axis);
@@ -214,7 +214,7 @@ inline bool gateEscape(const bot_t* b,const Pack& q,Vector from,bool planning=fa
     const float limit=pace*(gateFuse-.35f)/1.08f;
     float walked=0,needed=0;
     int id=q.node;
-    for(int n=0;n<=96 && fg5::usable(id,b->current_team);++n){
+    for(int n=0;n<=96 && vulpine::profiles::usable(id,b->current_team);++n){
         Vector next=wp(id),edge=next-from;
         float length=edge.Length();
         if(length>.01f){
@@ -273,7 +273,7 @@ inline bool runTurbines(bot_t* b,Pack& q){
     if(indexOK(q.rampVia) && (wp(q.rampVia)-here).Length()<80)q.rampVia=-1;
     const int dest=indexOK(q.rampVia)?q.rampVia:q.node;
     const int team=b->current_team;
-    if(!fg5::usable(b->current_wp,team) || !fg5::usable(dest,team) ||
+    if(!vulpine::profiles::usable(b->current_wp,team) || !vulpine::profiles::usable(dest,team) ||
        v.movetype==MOVETYPE_FLY || v.waterlevel)return false;
     const float remaining=(wp(b->current_wp)-here).Length2D();
     if(q.runTo!=b->current_wp || remaining<84.f || now>=q.runCheck){
@@ -289,7 +289,7 @@ inline bool runTurbines(bot_t* b,Pack& q){
                               W_FL_CROUCH|W_FL_PATHCHECK|W_FL_TFC_DETPACK_CLEAR|W_FL_TFC_DETPACK_SEAL;
         int ahead[10],count=0;
         int id=b->current_wp;
-        for(int i=0;i<10 && fg5::usable(id,team) && !(waypoints[id].flags&special);++i){
+        for(int i=0;i<10 && vulpine::profiles::usable(id,team) && !(waypoints[id].flags&special);++i){
             const float d=(wp(id)-here).Length2D();
             if(d>820.f)break;
             if(d>=36.f && d<=695.f)ahead[count++]=id;
@@ -326,7 +326,7 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
     q.goal=longGoal();
     if(!indexOK(q.goal))return false;
     const int team=b->current_team;
-    const int start=fg5::usable(access,team)?access:b->current_wp;
+    const int start=vulpine::profiles::usable(access,team)?access:b->current_wp;
     if(!indexOK(start))return false;
     float best=1.e8f;
     for(auto cls:{"func_door","func_wall_toggle"}){
@@ -357,7 +357,7 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
                 if(hatch ? (away<64 || away>700 || d.Length2D()>235) :
                    (away<12 || away>505 || std::fabs(d.z)>half.z+60 ||
                     std::fabs(DotProduct(d,tangent))>width+185))continue;
-                if(!fg5::usable(i,team) || (waypoints[i].flags&(W_FL_LADDER|W_FL_CROUCH|W_FL_LIFT)))continue;
+                if(!vulpine::profiles::usable(i,team) || (waypoints[i].flags&(W_FL_LADDER|W_FL_CROUCH|W_FL_LIFT)))continue;
                 int path=WaypointDistanceFromTo(start,i,team);
                 if(path<0 || !route(start,i,team))continue;
                 Vector foot,n;

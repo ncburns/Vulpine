@@ -1,6 +1,6 @@
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.2. Feed back physical entity lifetimes, including overlapping
+// Feed back physical entity lifetimes, including overlapping
 // trajectories and a mid-volley reload. Ballistics are not emulated.
 for(bool dropped:{false,true}){
     int at=std::array<int,3>{90,244,478}[stage];

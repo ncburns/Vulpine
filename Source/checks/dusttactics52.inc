@@ -1,8 +1,8 @@
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
-// FG5.2. Exercise the actual Dustbowl graph and BSP for both stages of
+// Modified for Vulpine on 2026-12-19.
+// Exercise the actual Dustbowl graph and BSP for both stages of
 // the attack decision: not at home, then at an open takeoff near the goal.
 {
-    const int cap=fg5::map.goal[0],home=fg5::map.home[0];
+    const int cap=vulpine::profiles::map.goal[0],home=vulpine::profiles::map.home[0];
 #include "dustpush53.inc"
 #include "ladder53.inc"
 #include "dustroutes53.inc"
@@ -26,7 +26,7 @@
         }
         int starts=0;
         for(int i=0;i<num_waypoints;i++){
-            if(!normal(i) || !fg5::usable(i,0) || !route(home,i,0) || !route(i,cap,0) ||
+            if(!normal(i) || !vulpine::profiles::usable(i,0) || !route(home,i,0) || !route(i,cap,0) ||
                (wp(i)-wp(cap)).Length2D()>900 || !floorAt(&b,wp(i)))continue;
             setRun(i);m=Move{};m.goal=cap;m.team=0;
             if(!directCap(&b,m) || !m.direct)continue;
@@ -48,18 +48,18 @@
     reset(0,TFC_CLASS_DEMOMAN,stage==0?78:stage==1?191:237);
     b.current_team=1;b.mission=ROLE_DEFENDER;b.current_weapon.iId=TF_WEAPON_PL;b.current_weapon.iClip=6;
     auto& v=b.pEdict->v;v.team=2;v.flags=FL_ONGROUND;
-    watch[0]={};traps[0]={};fg5::carried[0]={};pipes=0;seriesN=0;
+    watch[0]={};traps[0]={};vulpine::profiles::carried[0]={};pipes=0;seriesN=0;
     edict_t item{};item.v.origin=wp(cap)-Vector(0,0,24);
-    fg5::remember(&item,0);
+    vulpine::profiles::remember(&item,0);
     const auto rest=item.v.origin;
     item.v.origin.x-=32;
-    check(fg5::defenseItem(&b,&item) && guardOther(&b) && watch[0].live &&
+    check(vulpine::profiles::defenseItem(&b,&item) && guardOther(&b) && watch[0].live &&
           !(v.button&IN_ATTACK),"select an initial lane for a nearby drop");
     item.v.origin.x+=20;item.v.velocity.x=95;b.f_think_time+=.05f;
-    check(fg5::defenseItem(&b,&item) && !guardOther(&b) && !watch[0].live &&
+    check(vulpine::profiles::defenseItem(&b,&item) && !guardOther(&b) && !watch[0].live &&
           !(v.button&IN_ATTACK),"release the old firing stance when the flag moves");
     item.v.origin=rest;item.v.velocity.x=0;b.f_think_time+=.1f;
-    check(fg5::defenseItem(&b,&item),"Dustbowl sighting of a dropped enemy flag");
+    check(vulpine::profiles::defenseItem(&b,&item),"Dustbowl sighting of a dropped enemy flag");
     guardOther(&b);auto& p=watch[0].place;
     float d=(p.pose-item.v.origin).Length2D();
     std::cout<<"Dustbowl "<<stage+1<<" flag stance "<<d<<" via "<<p.via<<std::endl;
@@ -121,5 +121,5 @@
     }
 #include "dustpositions53.inc"
 #include "finaldust54.inc"
-    watch[0]={};traps[0]={};fg5::carried[0]={};command.clear();
+    watch[0]={};traps[0]={};vulpine::profiles::carried[0]={};command.clear();
 }

@@ -3,7 +3,7 @@
 // Keep the script stuck at the opening phase throughout. Use the real
 // navigation driver, static hulls and item scan, with simulated game events.
 static void relayChecks(const char* markers,const char* level){
-    using namespace fg;
+    using namespace vulpine::ai;
     in.close();in.clear();in.open(level,std::ios::binary);
     int len=get<int>();check(len>124 && len<128*1024*1024,"split trigger BSP");
     std::vector<unsigned char> raw(len);in.read((char*)raw.data(),len);
@@ -16,7 +16,7 @@ static void relayChecks(const char* markers,const char* level){
     driveRoute=true;
     const Vector centers[]={{-1492,1948,-2500},{2860,2496,-2220},{624,1048,-2156},{2072,-2568,-1932}};
     for(bool custom:{true,false}){
-        num_waypoints=0;VulpineClear();++fgGraph;
+        num_waypoints=0;VulpineClear();++vulpineGraphRevision;
         std::fill_n(blue_av,8,false);std::fill_n(red_av,8,false);
         blue_av[0]=red_av[0]=blue_av[6]=blue_av[7]=true;
         if(custom){
@@ -43,8 +43,8 @@ static void relayChecks(const char* markers,const char* level){
                     VulpineScored(sequence[i-1].signal.c_str());
                     VulpineScored(sequence[i-1].signal.c_str());
                     UpdateFlagCarrierList();
-                    check(VulpineRelayStage()==i && fg5::available() && !fg5::waiting.valid() &&
-                          fg5::map.defend(red)!=old,"immediate retreat during flag delay");
+                    check(VulpineRelayStage()==i && vulpine::profiles::available() && !vulpine::profiles::waiting.valid() &&
+                          vulpine::profiles::map.defend(red)!=old,"immediate retreat during flag delay");
                 }
                 auto& item=items[i];
                 item.v.origin=Vector(leg.stand.x,leg.stand.y,leg.stand.z);item.v.solid=SOLID_TRIGGER;
@@ -58,9 +58,9 @@ static void relayChecks(const char* markers,const char* level){
                 b.bot_has_flag=false;b.f_think_time+=20;v.flags=FL_ONGROUND;
                 b.f_max_speed=v.maxspeed=320;b.last_spawn_time=1;
                 UpdateFlagCarrierList();
-                const int cap=fg5::map.destination(team),home=fg5::map.home[team];
+                const int cap=vulpine::profiles::map.destination(team),home=vulpine::profiles::map.home[team];
                 check(VulpineRelayStage()==i && cap!=old && indexOK(home) && indexOK(cap) &&
-                      fg5::map.defend(red)==cap && (wp(cap)-centers[i]).Length()<112 &&
+                      vulpine::profiles::map.defend(red)==cap && (wp(cap)-centers[i]).Length()<112 &&
                       (wp(home)-item.v.origin).Length()<112 && route(home,cap,team),"current, reachable endpoints");
                 std::cout<<(custom?"Authored":"Generated")<<" team "<<team<<" point "<<i+1<<" "<<home<<"->"<<cap<<std::endl;
                 if(i){
@@ -237,7 +237,7 @@ static void relayChecks(const char* markers,const char* level){
                 }
                 syncLevel(&b);
                 if(!pass){
-                    check(fg5::waiting.dropped(),"flag becomes available");
+                    check(vulpine::profiles::waiting.dropped(),"flag becomes available");
                     if(i){
                         b.current_wp=old;v.origin=wp(old);
                         check(universal(&b) && b.goto_wp==home,"collect next flag from the last objective");
@@ -247,7 +247,7 @@ static void relayChecks(const char* markers,const char* level){
                 item.v.owner=b.pEdict;b.f_think_time+=.1f;UpdateFlagCarrierList();
                 b.bot_has_flag=PlayerHasFlag(b.pEdict);
                 b.routeFailureTally=3;b.f_pause_time=b.f_think_time+5;
-                check(b.bot_has_flag && !fg5::waiting.valid(),"pickup");
+                check(b.bot_has_flag && !vulpine::profiles::waiting.valid(),"pickup");
                 for(int turn=0;turn<2;++turn){
                     if(turn){
                         auto delta=wp(b.current_wp)-wp(home);delta.z=0;
@@ -274,7 +274,7 @@ static void relayChecks(const char* markers,const char* level){
             }
             VulpineScored(sequence.back().signal.c_str());VulpineFollowFlag(0,-1);
             check(currentPhase==0,"restart from first flag");
-            shootFlag=nullptr;fg5::waiting={};fg5::carried[0]=fg5::carried[1]={};
+            shootFlag=nullptr;vulpine::profiles::waiting={};vulpine::profiles::carried[0]=vulpine::profiles::carried[1]={};
         }
         releasePaths();num_waypoints=0;VulpineClear();
     }

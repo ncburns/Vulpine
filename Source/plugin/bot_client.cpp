@@ -1,5 +1,4 @@
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -52,7 +51,7 @@
 extern int mod_id;
 extern bot_t bots[32];
 extern edict_t* clients[32];
-#include "fg_build_reply.h"
+#include "vulpine_build_reply.h"
 
 bot_weapon_t weapon_defs[MAX_WEAPONS]; // array of weapon definitions
 
@@ -961,7 +960,7 @@ void BotClient_Engineer_BuildStatus(void* p, const int bot_index) {
 	else if (g_state == 1) {
 		//	UTIL_BotLogPrintf("%s, message %s\n", bots[bot_index].name, (char *)p);
 
-        fg::buildStatus(bot_index,static_cast<const char*>(p));
+        vulpine::ai::buildStatus(bot_index,static_cast<const char*>(p));
 		if (std::strcmp(static_cast<char*>(p), "#Dispenser_used") == 0) // enemy is using bots dispenser
 		{
 			if (bot_index != -1) {

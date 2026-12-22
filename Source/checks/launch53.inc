@@ -1,6 +1,5 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
-// FG5.3. Synthetic player physics and pipe lifetimes over the BSP hulls.
+// Modified for Vulpine on 2026-12-19.
+// Synthetic player physics and pipe lifetimes over the BSP hulls.
 // No impulses are applied by the plugin. Feed a rising frame, then a
 // hypothetical flight frame, to test only the players' input decisions.
 {
@@ -19,13 +18,13 @@
     dem.jobType[0]=JOB_PICKUP_FLAG;
     check(!teamPlay(&dem,home,cap),"pickup of loose flag takes priority");
     runner.bot_has_flag=true;
-    check((enabled()?drive(&dem):universal(&dem)) && boostTeam.demo==&dem && state[0].assisting,
+    check((usesDamLayout()?drive(&dem):universal(&dem)) && boostTeam.demo==&dem && state[0].assisting,
          "Blue volunteer joins through normal decision with held flag and stale pickup");
     dem.jobType[0]=JOB_NONE;
     auto& lane=boostTeam.lane;
     const Vector initial=lane.center;
     const Vector roll=lane.dir*9.f;
-    std::cout<<"Assist "<<(enabled()?"B3 ":"Dust ")<<stage+1<<" via "<<lane.node
+    std::cout<<"Assist "<<(usesDamLayout()?"B3 ":"Dust ")<<stage+1<<" via "<<lane.node
         <<" route "<<WaypointDistanceFromTo(home,lane.node,0)<<" + "<<WaypointDistanceFromTo(lane.node,cap,0)
         <<" range "<<(wp(cap)-lane.floor).Length2D()<<" peak "<<lane.peak<<" trigger "<<lane.offset<<std::endl;
     dem.current_wp=lane.via;dv.origin=lane.post-Vector(0,0,18);dv.view_ofs.z=12;
@@ -69,7 +68,7 @@
 #include "assist57.inc"
     runner.current_wp=lane.node;runner.bot_has_flag=true;
     rv.origin=lane.floor-lane.dir*105;rv.velocity=lane.dir*285;
-    check((enabled()?drive(&runner):universal(&runner)) && state[1].assisting &&
+    check((usesDamLayout()?drive(&runner):universal(&runner)) && state[1].assisting &&
           !(rv.button&IN_JUMP),"take runway through actual bot decision, no early jump");
     tick(.04f);
     rv.origin=lane.floor+lane.dir*(lane.offset-18);
@@ -89,7 +88,7 @@
     auto actual=rv.origin;rv.origin=actual+Vector(lane.dir.y*52,-lane.dir.x*52,0);
     check(!canPulse(boostTeam,now),"sideways");rv.origin=actual;
     check(!canPulse(boostTeam,now+1),"late pulse");
-    check((enabled()?drive(&dem):universal(&dem)) && command=="detpipe" && boostTeam.fire>=0,"one owner detonation");
+    check((usesDamLayout()?drive(&dem):universal(&dem)) && command=="detpipe" && boostTeam.fire>=0,"one owner detonation");
     series=nullptr;seriesN=pipes=0;
     tick(.04f);
     rv.velocity=lane.dir*750+Vector(0,0,540);

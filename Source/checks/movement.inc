@@ -1,5 +1,5 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// FG1, 2026-12-19. Fixed-map hull queries. Positions, doors, entities,
+// Modified for Vulpine on 2026-12-19.
+// Fixed-map hull queries. Positions, doors, entities,
 // inventory, clocks and server input results below are controlled fixtures.
 static void check(bool,const char*);
 static bool hole=false, shutHull=false;
@@ -107,7 +107,7 @@ static edict_t* entity(edict_t* e,const char*,const char* cls) {
 static edict_t* secondEnemy=nullptr;
 static edict_t* indexEntity(int i){return i==2 && secondEnemy?secondEnemy:&other;}
 static void movementTests() {
-    using namespace fg;
+    using namespace vulpine::ai;
     redShift=0;
     g_engfuncs.pfnTraceHull=trace;
     g_engfuncs.pfnFindEntityByString=entity;
@@ -250,10 +250,10 @@ static void movementTests() {
         check(m.mode==RunUp && m.boost==Rocket,"healthy red exit");
         setup(TFC_CLASS_SCOUT,stage?307:67);
         const auto& tr=tracks[stage];
-        const std::string names=std::string("floodgate_b3",13)+"func_train"+char(0)+tr.cart+char(0)+tr.door;
+        const std::string names=std::string(VULPINE_DAM_MAP,damEntityOffset)+"func_train"+char(0)+tr.cart+char(0)+tr.door;
         world.pStringBase=names.c_str();
-        car=door=edict_t{};car.v.classname=13;car.v.targetname=24;
-        door.v.targetname=25+std::strlen(tr.cart);
+        car=door=edict_t{};car.v.classname=damEntityOffset;car.v.targetname=damEntityOffset+sizeof("func_train");
+        door.v.targetname=car.v.targetname+1+std::strlen(tr.cart);
         door.v.absmin.z=tr.openZ-50;
         position(tr.p[tr.station]);branch(&b,m);
         check(!m.chosen && m.mode==Free,"closed bypass");
@@ -289,7 +289,7 @@ static void movementTests() {
         b.f_think_time=m.limit+1;
         check(!ride(&b,m)&&m.mode==Free,"hard timeout");
         car=door=edict_t{}; // Their string offsets belong to this train scene.
-        world.pStringBase="floodgate_b3";
+        world.pStringBase=VULPINE_DAM_MAP;
     }
     std::cout<<"Movement, class roles, supplies, coordination and input checks passed.\n";
 }

@@ -1,20 +1,19 @@
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.1. Optional authored Dustbowl graph + BSP. No game data included.
+// Optional authored Dustbowl graph + BSP. No game data included.
 // Feed real, directed route segments into the shared planner. The
 // takeoff state is injected. The jump input must come from the bot.
 #include "walk_maps.inc"
 #include "probe.inc"
 static int fieldLaunches(int stage,int team,int start,int goal,int cls){
-    using namespace fg;
+    using namespace vulpine::ai;
     int offers=0,samples=0;
     // The attackers' flag node is team restricted. Route defenders
     // toward the reachable edge of the gate, as in an actual rollout.
-    if(!fg5::usable(goal,team)){
+    if(!vulpine::profiles::usable(goal,team)){
         int near=-1;
         for(int i=0;i<num_waypoints;++i)
-            if(normal(i) && fg5::usable(i,team) && route(start,i,team) &&
+            if(normal(i) && vulpine::profiles::usable(i,team) && route(start,i,team) &&
                (near<0 || (wp(i)-wp(goal)).Length()<(wp(near)-wp(goal)).Length()))near=i;
         check(near>=0,"defender has an approach to the gate");
         goal=near;
@@ -24,7 +23,7 @@ static int fieldLaunches(int stage,int team,int start,int goal,int cls){
     const auto use=bot_use_grenades;const bool quiet=botdontshoot;
     bot_use_grenades=2;botdontshoot=false;
     for(int i=0;i<num_waypoints;i++){
-        if(!normal(i) || !fg5::usable(i,team) || !route(start,i,team) || !route(i,goal,team))continue;
+        if(!normal(i) || !vulpine::profiles::usable(i,team) || !route(start,i,team) || !route(i,goal,team))continue;
         int next=WaypointRouteFromTo(i,goal,team);
         if(!indexOK(next) || next==i || (wp(i)-wp(next)).Length2D()<10)continue;
         if((wp(goal)-wp(i)).Length()+(wp(i)-wp(start)).Length()>(wp(goal)-wp(start)).Length()+1750)continue;
@@ -37,7 +36,7 @@ static int fieldLaunches(int stage,int team,int start,int goal,int cls){
         b.grenades[0]=b.grenades[1]=1;
         if(rocket){b.current_weapon.iId=TF_WEAPON_RPG;b.current_weapon.iClip=3;v.armorvalue=200;}
         v.velocity=(wp(next)-wp(i)).Normalize()*v.maxspeed;
-        Move move{};move.goal=fg5::map.destination(team);move.team=team;
+        Move move{};move.goal=vulpine::profiles::map.destination(team);move.team=team;
         command.clear();
         if(!routeLaunch(&b,move,goal))continue;
         ++offers;
@@ -67,7 +66,7 @@ static int fieldLaunches(int stage,int team,int start,int goal,int cls){
     return offers;
 }
 static void dustChecks(const char* file){
-    using namespace fg;
+    using namespace vulpine::ai;
     in.close();in.clear();in.open(file,std::ios::binary);
     num_waypoints=get<int>();check(num_waypoints==713,"Dustbowl graph");
     for(int i=0;i<num_waypoints;i++)waypoints[i]=get<WAYPOINT>();
@@ -91,15 +90,15 @@ static void dustChecks(const char* file){
         gateTime::think(manager,1);
         gateTime::think(manager,6);
         mask(1<<stage);blue_av[7]=stage==2;
-        check(fg5::available()&&fg5::map.kind==fg5::Assault,"Dustbowl script");
+        check(vulpine::profiles::available()&&vulpine::profiles::map.kind==vulpine::profiles::Assault,"Dustbowl script");
         for(int tm=0;tm<2;tm++){
             int tagged=0,aimed=0,usable=0,offers=0,total=0,metalCount=0;
             int hopsSent=0,legs=0,lines=0,clears=0;
             int starts[][2]={{1,30},{709,106},{340,202}};int start=starts[stage][tm];
-            if(!tm)attackTrials(stage,start,fg5::map.goal[0]);
-            if(tm)fieldLaunches(stage,tm,start,fg5::map.home[0],TFC_CLASS_SOLDIER);
+            if(!tm)attackTrials(stage,start,vulpine::profiles::map.goal[0]);
+            if(tm)fieldLaunches(stage,tm,start,vulpine::profiles::map.home[0],TFC_CLASS_SOLDIER);
             else for(int cls:{TFC_CLASS_MEDIC,TFC_CLASS_DEMOMAN,TFC_CLASS_SOLDIER})
-                fieldLaunches(stage,tm,start,fg5::map.goal[0],cls);
+                fieldLaunches(stage,tm,start,vulpine::profiles::map.goal[0],cls);
             reset(0,TFC_CLASS_ENGINEER,start);b.current_team=tm;
             weapon_defs[TF_WEAPON_SPANNER].iAmmo1=3;
             builds[0]={};windows[0]={};reviews[0]={};waves[0]={};supply[0]={};
@@ -133,13 +132,13 @@ static void dustChecks(const char* file){
                     auto& plan=b.job[0];
                     int site=plan.waypoint,viaLink=approachSite(&b,site);
                     check((waypoints[site].flags&(half?W_FL_TFC_TELEPORTER_EXIT:W_FL_TFC_TELEPORTER_ENTRANCE)) &&
-                          fg5::usable(site,tm) && indexOK(viaLink) && route(b.current_wp,viaLink,tm) &&
+                          vulpine::profiles::usable(site,tm) && indexOK(viaLink) && route(b.current_wp,viaLink,tm) &&
                           assess_JobBuildTeleport(&b,plan)>775,"available, reachable pad wins over field gun");
                     command.clear();builds[0]={};forwardDir=Vector(1,0,0);
                     int hops=0;
                     while(b.current_wp!=viaLink){
                         int next=WaypointRouteFromTo(b.current_wp,viaLink,tm);
-                        check(fg5::usable(next,tm) && next!=b.current_wp && ++hops<num_waypoints,
+                        check(vulpine::profiles::usable(next,tm) && next!=b.current_wp && ++hops<num_waypoints,
                               "progress along a current-stage route to pad");
                         b.current_wp=next;v.origin=wp(next);b.f_think_time+=.16f;
                     }
@@ -286,7 +285,7 @@ static void dustChecks(const char* file){
 #include "devices51.inc"
             b.sentry_edict=nullptr;b.has_sentry=false;
             for(int i=0;i<num_waypoints;++i){
-                if(!fg5::usable(i,tm))continue;
+                if(!vulpine::profiles::usable(i,tm))continue;
                 if(waypoints[i].flags&W_FL_TFC_SENTRY){
                     ++tagged;
                     int aim=WaypointFindNearestAiming(wp(i));
@@ -295,14 +294,14 @@ static void dustChecks(const char* file){
                     float score=scoreSite(&b,i,false);if(score>-100)++usable;
                 }
                 if(!normal(i))continue;
-                int goal=tm?fg5::map.home[0]:fg5::map.goal[0];
-                if((wp(i)-wp(fg5::map.goal[0])).Length()+(wp(i)-wp(fg5::map.home[0])).Length()>
-                    (wp(fg5::map.goal[0])-wp(fg5::map.home[0])).Length()+1900)continue;
+                int goal=tm?vulpine::profiles::map.home[0]:vulpine::profiles::map.goal[0];
+                if((wp(i)-wp(vulpine::profiles::map.goal[0])).Length()+(wp(i)-wp(vulpine::profiles::map.home[0])).Length()>
+                    (wp(vulpine::profiles::map.goal[0])-wp(vulpine::profiles::map.home[0])).Length()+1900)continue;
                 reset(0,TFC_CLASS_ENGINEER,i);b.current_team=tm;
                 ++total;if(authored(&b,W_FL_TFC_SENTRY)>=0)++offers;
                 if(bag(&b)>=0)++metalCount;
                 for(auto* p=paths[i];p;p=p->next)for(int j:p->index){
-                    if(!fg5::usable(j,tm)||!normal(j))continue;
+                    if(!vulpine::profiles::usable(j,tm)||!normal(j))continue;
                     Vector line=wp(j)-wp(i);line.z=0;if(line.Length2D()<90)continue;
                     reset(0,TFC_CLASS_SOLDIER,i);b.current_team=tm;
                     b.branch_waypoint=-1;b.goto_wp=goal;b.current_wp=j;
@@ -329,7 +328,7 @@ static void dustChecks(const char* file){
                 }
             }
             const int baseline[][2]={{230,247},{358,365},{196,212}};
-            check(hopsSent>baseline[stage][tm],"more traversable takeoffs than FG5.3 on the fixed sample");
+            check(hopsSent>baseline[stage][tm],"more traversable takeoffs than the baseline on the fixed sample");
             check(offers>0 && metalCount>0 && hopsSent>0 && hopsSent<legs,"jump and safe walking both exercised");
             std::cout<<"Dust "<<stage+1<<" t"<<tm<<" sg "<<tagged<<" aimed "<<aimed<<" ok "<<usable<<" samples "<<total<<" choices "<<offers<<" bag "<<metalCount<<" hop "<<hopsSent<<"/"<<legs<<" lines "<<lines<<" clear "<<clears<<std::endl;
         }

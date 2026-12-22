@@ -2,10 +2,11 @@
 // The countdown belongs to the stage, even if the Engineer joins midway,
 // changes jobs, or loses a life. All times use the server simulation clock.
 #pragma once
+#include "vulpine_maps.h"
 #include <cstring>
 #include <cstdlib>
 namespace gateTime {
-enum Map { Other, Dust, Flood, Copper };
+enum Map { Other, Dust, Dam, Copper };
 struct Countdown {
     Map map=Other;
     int stage=-1;
@@ -29,7 +30,7 @@ inline void beginMap(const char* map){
     ++level;
     clock={};
     if(!std::strcmp(map,"dustbowl"))clock.map=Dust;
-    if(!std::strcmp(map,"floodgate_b3"))clock.map=Flood;
+    if(!std::strcmp(map,VULPINE_DAM_MAP))clock.map=Dam;
     if(!std::strcmp(map,"copper"))clock.map=Copper;
 }
 // Match a numbered start manager to its barrier relay, independently
@@ -93,7 +94,7 @@ inline void think(const char* name,float now,const void* key=nullptr){
     // Only the first call starts a timer. A shared countdown can run again.
     if(!name)return;
     int stage=-1;
-    if(clock.map==Dust || clock.map==Flood){
+    if(clock.map==Dust || clock.map==Dam){
         if(!std::strcmp(name,"gate_1_mm"))stage=0;
         if(!std::strcmp(name,"cap1"))stage=1;
         if(!std::strcmp(name,"cap2"))stage=2;

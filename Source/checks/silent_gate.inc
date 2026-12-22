@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A directly scheduled door, no warning cue, and no known map name.
 {
-    const auto profile=fg5::map;
+    const auto profile=vulpine::profiles::map;
     auto previous=gateTime::clock;
     const auto base=world.pStringBase;
     world.pStringBase="lane5\0gallery_shutter";
@@ -14,8 +14,8 @@
     for(int tm:{0,1}){
         setup(TFC_CLASS_DEMOMAN,10,tm);
         gateTime::beginMap("lane5");
-        fg5::map.kind=fg5::Assault;fg5::map.attacker=1-tm;
-        fg5::map.home[1-tm]=1;fg5::map.goal[1-tm]=12;
+        vulpine::profiles::map.kind=vulpine::profiles::Assault;vulpine::profiles::map.attacker=1-tm;
+        vulpine::profiles::map.home[1-tm]=1;vulpine::profiles::map.goal[1-tm]=12;
         gateTime::timing(&manager,"gallery_shutter#1","44.5");
         gateTime::timing(&manager,"side_room","12");
         gateTime::think("launch",50,&manager);gateTime::think("launch",59,&manager);
@@ -32,5 +32,5 @@
         check(gateTime::clock.opening==open,"a spent silent countdown does not restart");
     }
     testDoors=nullptr;exitCount=0;world.pStringBase=base;
-    gateTime::clock=previous;fg5::map=profile;
+    gateTime::clock=previous;vulpine::profiles::map=profile;
 }

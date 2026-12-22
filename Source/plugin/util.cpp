@@ -1,4 +1,4 @@
-// Modified for Floodgate FG1 on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 /***
@@ -217,9 +217,9 @@ void UTIL_SayText(const char* pText, edict_t* pEdict) {
 	MESSAGE_END();
 }
 
-extern bool FloodgateQuiet();
+extern bool VulpineSuppressBotChat();
 void UTIL_HostSay(edict_t* pEntity, const int teamonly, const char* message) {
-    if(pEntity && (pEntity->v.flags&FL_FAKECLIENT) && FloodgateQuiet()) return;
+    if(pEntity && (pEntity->v.flags&FL_FAKECLIENT) && VulpineSuppressBotChat()) return;
 	const char* pc;
 
 	// make sure the text has content

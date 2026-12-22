@@ -1,8 +1,4 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for Floodgate FG3 on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -47,7 +43,7 @@ constexpr int NADEVELOCITY = 650; // DrEvil #define
 #include "bot_weapons.h"
 #include "bot_experience.h"
 #include "bot_visibility.h"
-#include "floodgate_guard.h"
+#include "vulpine_tactics.h"
 
 extern WAYPOINT waypoints[MAX_WAYPOINTS];
 extern int num_waypoints; // number of waypoints currently in map
@@ -266,13 +262,13 @@ static void BotPipeBombCheck(const bot_t *pBot) {
    if(!visitor || visitor->free || pBot->f_blinded_time>pBot->f_think_time ||
       visitor->v.health<=0 || (visitor->v.effects&EF_NODRAW))return;
    const Vector eye=pBot->pEdict->v.origin+pBot->pEdict->v.view_ofs;
-   if(!fg::seesEntrant(eye,visitor->v))return;
+   if(!vulpine::ai::seesEntrant(eye,visitor->v))return;
    edict_t *pent = nullptr;
    while ((pent = FIND_ENTITY_BY_CLASSNAME(pent, "tf_gl_pipebomb")) != nullptr && !FNullEnt(pent)) {
       if (pBot->pEdict == pent->v.owner) {
          if((pBot->mission==ROLE_DEFENDER || pBot->current_team==1) &&
-            ((eye-pent->v.origin).Length()>fg::watchRange+70 ||
-             !fg::clear(eye,fg::flagSignal(pent->v.origin))))continue;
+            ((eye-pent->v.origin).Length()>vulpine::ai::watchRange+70 ||
+             !vulpine::ai::clear(eye,vulpine::ai::flagSignal(pent->v.origin))))continue;
          // detonate if the enemy is near the pipebomb
          if (VectorsNearerThan(pBot->enemy.ptr->v.origin, pent->v.origin, 80.0)) {
             FakeClientCommand(pBot->pEdict, "detpipe", nullptr, nullptr);
@@ -285,7 +281,7 @@ static void BotPipeBombCheck(const bot_t *pBot) {
             while ((pentFlag = FIND_ENTITY_BY_CLASSNAME(pentFlag, "item_tfgoal")) != nullptr && !FNullEnt(pentFlag)) {
                if ((pentFlag->v.team == pBot->current_team || pentFlag->v.team == pBot->current_team + 1)
                    && VectorsNearerThan(pent->v.origin, pentFlag->v.origin, 60.0)
-                   && fg::clear(eye,fg::flagSignal(pentFlag->v.origin))
+                   && vulpine::ai::clear(eye,vulpine::ai::flagSignal(pentFlag->v.origin))
                    && VectorsNearerThan(pBot->enemy.ptr->v.origin, pentFlag->v.origin, 100.0)) {
                   FakeClientCommand(pBot->pEdict, "detpipe", nullptr, nullptr);
                   return;
@@ -503,15 +499,15 @@ void BotEnemyCheck(bot_t *pBot) {
 
          // don't have an enemy anymore so null out the pointer...
          pBot->enemy.ptr = nullptr;
-      } else if (sentry ? !fg::gunSpot(pBot,pBot->enemy.ptr,visiblePart) :
+      } else if (sentry ? !vulpine::ai::gunSpot(pBot,pBot->enemy.ptr,visiblePart) :
                  (!FInViewCone(vecEnd, pBot->pEdict) ||
-                  (!FVisible(vecEnd, pBot->pEdict) && !fg::cannonBodyVisible(pBot,pBot->enemy.ptr)))) {
+                  (!FVisible(vecEnd, pBot->pEdict) && !vulpine::ai::cannonBodyVisible(pBot,pBot->enemy.ptr)))) {
          pBot->enemy.ptr = nullptr; // forget the enemy
       } else                        // enemy is visible
       {
          // keep this up to date
          pBot->enemy.lastLocation = sentry ? visiblePart : pBot->enemy.ptr->v.origin;
-         if(sentry)fg::reportGun(pBot,pBot->enemy.ptr,visiblePart);
+         if(sentry)vulpine::ai::reportGun(pBot,pBot->enemy.ptr,visiblePart);
 
          // keep track of when the bot last saw an enemy
          pBot->enemy.f_lastSeen = pBot->f_think_time;
@@ -541,7 +537,7 @@ void BotEnemyCheck(bot_t *pBot) {
    }
 
    // is the enemy near one of the bot's pipebombs?
-   if (pBot->pEdict->v.playerclass == TFC_CLASS_DEMOMAN && !fg::trapCheck(pBot) && pBot->enemy.ptr != nullptr)
+   if (pBot->pEdict->v.playerclass == TFC_CLASS_DEMOMAN && !vulpine::ai::trapCheck(pBot) && pBot->enemy.ptr != nullptr)
       BotPipeBombCheck(pBot);
 
    // optimization - don't check for new enemies too often
@@ -557,7 +553,7 @@ void BotEnemyCheck(bot_t *pBot) {
       pBot->enemy.f_lastSeen = pBot->f_think_time;
       pBot->enemy.lastLocation = new_enemy->v.origin;
       pBot->enemy.seenWithFlag = false;
-      if(const auto* report=fg::gunReport(pBot,new_enemy))pBot->enemy.lastLocation=report->point;
+      if(const auto* report=vulpine::ai::gunReport(pBot,new_enemy))pBot->enemy.lastLocation=report->point;
       // Keep the distance current immediately so support logic can decide
       // whether combat is close enough to interrupt urgent healing.
       pBot->enemy.f_seenDistance = (pBot->pEdict->v.origin - new_enemy->v.origin).Length();
@@ -574,10 +570,10 @@ static edict_t *BotFindEnemy(bot_t *pBot) {
    // Observe guns before the current-enemy fast path, even on an
    // unrecognized map and when another player is already in view.
    Vector exposed;
-   auto* detectedGun=fg::visibleSentry(pBot,exposed);
+   auto* detectedGun=vulpine::ai::visibleSentry(pBot,exposed);
    if(detectedGun) {
       if(pBot->lastEnemySentryGun!=detectedGun)BotSGSpotted(pBot,detectedGun);
-      if(fg::challengeGun(pBot,detectedGun,exposed))return detectedGun;
+      if(vulpine::ai::challengeGun(pBot,detectedGun,exposed))return detectedGun;
    }
    edict_t *pEdict = pBot->pEdict;
 
@@ -601,7 +597,7 @@ static edict_t *BotFindEnemy(bot_t *pBot) {
 
    // Heavies run the normal nearest-visible-player pass every scan instead
    // of repeatedly locking a distant opponent or an out-of-range gun.
-   if (pBot->enemy.ptr != nullptr && !fg::heavy(pBot)) {
+   if (pBot->enemy.ptr != nullptr && !vulpine::ai::heavy(pBot)) {
       vecEnd = pBot->enemy.ptr->v.origin + pBot->enemy.ptr->v.view_ofs;
 
       if (FInViewCone(vecEnd, pEdict) && FVisible(vecEnd, pEdict)) {
@@ -835,7 +831,7 @@ static edict_t *BotFindEnemy(bot_t *pBot) {
 
    // A sighted building used to bypass the Heavy's entire player
    // search. Compare the closest visible player even with a gun in view.
-   if (!pNewEnemy || fg::heavy(pBot)) {
+   if (!pNewEnemy || vulpine::ai::heavy(pBot)) {
       edict_t *pPlayer;
       int player_team;
       bool player_is_ally;
@@ -853,14 +849,14 @@ static edict_t *BotFindEnemy(bot_t *pBot) {
       if (!pBot->bot_has_flag && !BufferContainsJobType(pBot, JOB_ESCORT_ALLY))
          canEscort = true;
 
-      if(fg::heavy(pBot)){
+      if(vulpine::ai::heavy(pBot)){
          if(pNewEnemy && (pNewEnemy->v.origin-pEdict->v.origin).Length()>
-            fg::cannonReach(pBot,pBot->f_injured_time+.68f>pBot->f_think_time))pNewEnemy=nullptr;
+            vulpine::ai::cannonReach(pBot,pBot->f_injured_time+.68f>pBot->f_think_time))pNewEnemy=nullptr;
          nearestDistance=pNewEnemy?(pNewEnemy->v.origin-pEdict->v.origin).Length():1050.f;
          // Two players crossing paths should not repeatedly reset aim.
-         if (fg::cannonHeld(pBot) && pBot->enemy.ptr->v.playerclass>0 &&
+         if (vulpine::ai::cannonHeld(pBot) && pBot->enemy.ptr->v.playerclass>0 &&
              pBot->enemy.f_lastSeen==pBot->f_think_time && !pBot->nadePrimed &&
-             !fg::closeInstead(pBot) && pBot->enemy.f_seenDistance<nearestDistance) {
+             !vulpine::ai::closeInstead(pBot) && pBot->enemy.f_seenDistance<nearestDistance) {
             pNewEnemy=pBot->enemy.ptr;
             nearestDistance=std::max(0.f,pBot->enemy.f_seenDistance-56.f);
             return_null=false;
@@ -933,7 +929,7 @@ static edict_t *BotFindEnemy(bot_t *pBot) {
             vecEnd = pPlayer->v.origin + pPlayer->v.view_ofs;
 
             // see if the bot can see the player...
-            if (FInViewCone(vecEnd, pEdict) && (FVisible(vecEnd, pEdict) || fg::cannonBodyVisible(pBot,pPlayer))) {
+            if (FInViewCone(vecEnd, pEdict) && (FVisible(vecEnd, pEdict) || vulpine::ai::cannonBodyVisible(pBot,pPlayer))) {
                const float distance = (pPlayer->v.origin - pEdict->v.origin).Length();
 
                // count the number of visible enemies nearby
@@ -1353,7 +1349,7 @@ void BotShootAtEnemy(bot_t *pBot) {
          // The shared throw planner or the covered Spy approach owns the grenade.
 
          // If in a known danger zone, try to back off while throwing
-         if (!fg::tactics(pBot) && wpDanger >= SG_DANGER_THRESHOLD && f_distance < 500.0f)
+         if (!vulpine::ai::tactics(pBot) && wpDanger >= SG_DANGER_THRESHOLD && f_distance < 500.0f)
          {
             pBot->f_move_speed = -pBot->f_max_speed * 0.5f; // back away
          }
@@ -1465,7 +1461,7 @@ void BotShootAtEnemy(bot_t *pBot) {
 static Vector BotBodyTarget(const edict_t *pBotEnemy, bot_t *pBot) {
    Vector target;
    if(!pBot->tossNade && pBot->current_weapon.iId!=TF_WEAPON_GL &&
-      pBot->current_weapon.iId!=TF_WEAPON_PL && fg::gunSpot(pBot,pBotEnemy,target))return target;
+      pBot->current_weapon.iId!=TF_WEAPON_PL && vulpine::ai::gunSpot(pBot,pBotEnemy,target))return target;
    const float f_distance = pBot->enemy.f_seenDistance;
    float f_scale; // for scaling accuracy based on distance
 
@@ -1648,8 +1644,8 @@ bool BotFireWeapon(const Vector &v_enemy, bot_t *pBot, const int weapon_choice) 
    const float f_distance = v_enemy.Length(); // how far away is the enemy?
 
    // A job or a generic weapon preference must not put a loaded cannon away.
-   if (mod_id == TFC_DLL && fg::heavyClass(pBot))
-      return f_distance <= 2000.f && fg::heavyAttack(pBot, true, f_distance <= 60.f);
+   if (mod_id == TFC_DLL && vulpine::ai::heavyClass(pBot))
+      return f_distance <= 2000.f && vulpine::ai::heavyAttack(pBot, true, f_distance <= 60.f);
 
    // NeoTF pyro stuff
    if (pBot->pEdict->v.playerclass == TFC_CLASS_PYRO && pBot->FreezeDelay < pBot->f_think_time && f_distance < 200.0f && random_long(1, 10) > 2 + pBot->bot_skill) {
@@ -2001,8 +1997,8 @@ bool BotFireWeapon(const Vector &v_enemy, bot_t *pBot, const int weapon_choice) 
 // from there. If so they will anticipate contact and prime a grenade,
 // and acquire the target early just before contact.
 static float BotGrenadeReleaseTime(const bot_t* pBot) {
-   fg::Toss prediction;
-   if(fg::timeThrow(pBot,prediction))return prediction.release;
+   vulpine::ai::Toss prediction;
+   if(vulpine::ai::timeThrow(pBot,prediction))return prediction.release;
    const int lostHealthPercent = 100 - PlayerHealthPercent(pBot->pEdict);
    float releaseTime = (pBot->nadeType == GRENADE_MIRV) ? 1.0f : 0.8f;
 
@@ -2024,7 +2020,7 @@ void BotReleasePrimedGrenade(bot_t* pBot) {
    pBot->nadePrimed = false;
    pBot->nadeType = 0;
    if(pBot->sentryThrow.gun){
-      fg::throwReleased(pBot,!pBot->sentryThrow.disposal);
+      vulpine::ai::throwReleased(pBot,!pBot->sentryThrow.disposal);
       pBot->sentryThrow={};
       pBot->sentryThrow.retry=pBot->f_think_time+.48f;
    }
@@ -2090,7 +2086,7 @@ int BotNadeHandler(bot_t *pBot, bool timed, const char newNadeType) {
    // Never replace a live sentry throw with a random grenade or use
    // the old distance-only path after a trajectory was rejected.
    if(pBot->sentryThrow.gun || (!pBot->nadePrimed &&
-      (newNadeType==GRENADE_STATIONARY || fg::hostileGun(pBot,pBot->enemy.ptr))))return 0;
+      (newNadeType==GRENADE_STATIONARY || vulpine::ai::hostileGun(pBot,pBot->enemy.ptr))))return 0;
 
    // Do we need to toss?  No for now...
    bool toss = false;
@@ -2127,8 +2123,8 @@ int BotNadeHandler(bot_t *pBot, bool timed, const char newNadeType) {
    }
 
    // If we're targetting an enemy with a held grenade.
-   fg::Toss timing;
-   if (pBot->enemy.ptr != nullptr && pBot->nadePrimed && !fg::timeThrow(pBot,timing)) {
+   vulpine::ai::Toss timing;
+   if (pBot->enemy.ptr != nullptr && pBot->nadePrimed && !vulpine::ai::timeThrow(pBot,timing)) {
       // Check the distance against where the bot thinks the nade
       // will blow if thrown now.
       const float distanceThrown = NADEVELOCITY * timeToDet;
@@ -2354,7 +2350,7 @@ int BotNadeHandler(bot_t *pBot, bool timed, const char newNadeType) {
    }
 
    // Go ahead and toss em if they aren't meant to be timed.
-   if (!timed && pBot->nadePrimed && !fg::timeThrow(pBot,timing)) {
+   if (!timed && pBot->nadePrimed && !vulpine::ai::timeThrow(pBot,timing)) {
       pBot->tossNade = 1;
       BotReleasePrimedGrenade(pBot);
       rtnValue = 1;
@@ -2370,9 +2366,9 @@ int BotNadeHandler(bot_t *pBot, bool timed, const char newNadeType) {
 static bool BotPrimeGrenade(bot_t *pBot, const int slot, const unsigned char nadeType, const unsigned short reserve) {
    // On tactical maps the Spy controller owns throws at guns and preserves the
    // last frag for one. Ordinary combat can still use the gas grenade.
-   if(fg::tactics(pBot) && pBot->pEdict->v.playerclass==TFC_CLASS_SPY){
+   if(vulpine::ai::tactics(pBot) && pBot->pEdict->v.playerclass==TFC_CLASS_SPY){
       const auto* gun=pBot->lastEnemySentryGun;
-      if(fg::hostileGun(pBot,gun) &&
+      if(vulpine::ai::hostileGun(pBot,gun) &&
          (pBot->enemy.ptr==gun || slot==PrimaryGrenade))return false;
       if(slot==PrimaryGrenade && pBot->grenades[PrimaryGrenade]<=1)return false;
    }
@@ -2389,7 +2385,7 @@ static bool BotPrimeGrenade(bot_t *pBot, const int slot, const unsigned char nad
 
    pBot->nadeType = nadeType;
    pBot->nadePrimed = true;
-   pBot->primeTime = pBot->f_think_time + (fg::tactics(pBot)?0.f:primeError);
+   pBot->primeTime = pBot->f_think_time + (vulpine::ai::tactics(pBot)?0.f:primeError);
 
    return true;
 }
@@ -2639,7 +2635,7 @@ void UpdateFlagCarrierList() {
    }
 
    // Observe live handoffs in the same pass, including human carriers.
-   fg5::HandoffScan flags;
+   vulpine::profiles::HandoffScan flags;
    // search for visible friendly flag carriers and track them.
    edict_t *pent = nullptr;
    const int classes=VulpineRelayStage()>=0?2:1;
@@ -2655,7 +2651,7 @@ void UpdateFlagCarrierList() {
             if (pPlayer && !pPlayer->free && pent->v.owner == pPlayer && IsAlive(pPlayer)) {
                playerHasFlag[i - 1] = true;
                flags.observe(pent,pPlayer->v.team-1);
-               if(!VulpineFlagStages())fg5::remember(pent,pPlayer->v.team-1);
+               if(!VulpineFlagStages())vulpine::profiles::remember(pent,pPlayer->v.team-1);
 
                // bots[] entries are allocated independently of client
                // entity slots, so slot - 1 is not a valid bot-record mapping.

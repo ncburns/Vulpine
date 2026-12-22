@@ -26,7 +26,7 @@
     check((source-wp(destination)).Length()>=packSetback && hardShelter(source,wp(destination),&live),
           "long-fuse route clears the nominal radius with head and shoulder cover");
     const int travel=WaypointDistanceFromTo(b.current_wp,destination,1);
-    std::cout<<(enabled()?"B3":"Dust")<<" "<<stage+1<<" pack escape WP "<<b.current_wp<<" to "<<destination
+    std::cout<<(usesDamLayout()?"B3":"Dust")<<" "<<stage+1<<" pack escape WP "<<b.current_wp<<" to "<<destination
              <<", route "<<travel<<" units, "<<(screen==Screen::Full?"standing":"duck")<<".\n";
     check(travel>=0 && travel<b.f_max_speed*9,"escape travel budget on normal ground");
     // Walk the actual route nodes. A close wall or a stair edge must
@@ -75,7 +75,7 @@
         b=save;actor=ent;pack=original;motion=prev;
         --pack.graph;lives[0].graph=pack.graph;
         syncLevel(&b);
-        check(!escapeDue(&b) && pack.guard.mine(&b) && pack.armed && pack.graph==fgGraph &&
+        check(!escapeDue(&b) && pack.guard.mine(&b) && pack.armed && pack.graph==vulpineGraphRevision &&
               pack.cover<0,"a stage navigation reset cannot remove a real charge");
         lives[0]=lastLife;
     }

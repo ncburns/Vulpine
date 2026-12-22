@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Vulpine 1.0.1, 2026-12-20. Included inside fg.
+// Vulpine 1.0.1, 2026-12-20. Included inside vulpine::ai.
 // Route-specific movement. No input is injected at unrelated waypoints.
 struct Turn {
     edict_t *player = nullptr;
@@ -13,7 +13,7 @@ struct Turn {
 };
 inline Turn turns[32]{};
 inline bool turning(const Turn &t, const bot_t *b) {
-    return t.player == b->pEdict && t.graph == fgGraph && t.spawn == b->last_spawn_time &&
+    return t.player == b->pEdict && t.graph == vulpineGraphRevision && t.spawn == b->last_spawn_time &&
            b->f_think_time >= t.tick &&
            (b->f_think_time - t.tick < .15f ||
             (t.crossing && t.takeoff >= 0 && b->f_think_time - t.takeoff < 1.65f));
@@ -72,7 +72,7 @@ inline bool turnRequest(bot_t *b, int next, float &radius) {
         if (turning(t, b) && t.airborne) return true;
         t = {};
         t.player = b->pEdict;
-        t.graph = fgGraph;
+        t.graph = vulpineGraphRevision;
         t.spawn = b->last_spawn_time;
         t.src = id;
         t.dst = next;

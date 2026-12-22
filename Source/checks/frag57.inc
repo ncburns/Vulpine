@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.7. The input speeds are fixture values, not captured TFC data.
+// The input speeds are fixture values, not captured TFC data.
 {
     auto &model=spyFrags[0];
     check(model.time>=0 && model.player==b.pEdict,"observe own released frag");

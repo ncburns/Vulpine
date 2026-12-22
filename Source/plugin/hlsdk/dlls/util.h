@@ -1,4 +1,4 @@
-// FG1, 2026-12-19. Match the case of the MinGW windef.h header.
+// Match the case of the MinGW windef.h header.
 /***
 *
 *	Copyright (c) 1996-2002, Valve LLC. All rights reserved.

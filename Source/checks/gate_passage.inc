@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Compare the closed and released brush with the same underlying BSP.
-if(flood || hatchMap){
+if(damLayout || hatchMap){
     const auto prior=closedBrush;
     const float frame=gpGlobals->frametime;
     closedBrush=nullptr;
@@ -62,9 +62,9 @@ if(flood || hatchMap){
                 const float dt=gpGlobals->frametime=1.f/hz;
                 const float lag=drop?dropGateLag(*brush,p.point,gateLag(phase,*brush)):p.gateDelay;
                 const float motion=lag-dt;
-                const float lift=flood?std::min(upper.z-lower.z+12.f,brush->v.speed*motion):0;
+                const float lift=damLayout?std::min(upper.z-lower.z+12.f,brush->v.speed*motion):0;
                 if(drop)check(400.f*motion*motion>=waiting.z-blue.z-.1f,"fall finishes within the budget");
-                if(flood)check(lower.z+lift>=blue.z+36.f,"lift clears standing players");
+                if(damLayout)check(lower.z+lift>=blue.z+36.f,"lift clears standing players");
                 check(exposed(blue,lift,hatchMap),"blast can reach the waiting row or landing");
             }
         }

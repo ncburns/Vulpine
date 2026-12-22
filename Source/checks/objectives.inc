@@ -1,8 +1,8 @@
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
-// FG2, 19 Dec 2026. Exercise the same decision and command functions used
+// Modified for Vulpine on 2026-12-19.
+// Exercise the same decision and command functions used
 // on the server. Only the fixture supplies the player, weapon and map state.
 static void objectiveTests(){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& b=bots[0];auto& m=state[0];
     auto start=[&](int cls,int node,int tm) {
         reset(0,cls,node);
@@ -133,10 +133,10 @@ static void objectiveTests(){
     }
 }
 static void sniperTests(){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& b=bots[0];
     stage=0;redShift=0;scriptState();
-    const char names[]="floodgate_b3\0building_sentrygun";
+    const char names[]=VULPINE_DAM_MAP "\0building_sentrygun";
     world.pStringBase=names;
     for(int tm:{0,1}){
         reset(0,TFC_CLASS_SNIPER,899);
@@ -147,7 +147,7 @@ static void sniperTests(){
         b.m_rgAmmo[0]=30;b.f_max_speed=300;
         edict_t gun{},rocket{};
         gunEnt=&gun;hit=nullptr;
-        gun.v.classname=13;gun.v.health=150;
+        gun.v.classname=damEntityOffset;gun.v.health=150;
         gun.v.colormap=tm?0x04FA:0xA096;
         Vector eye=v.origin+v.view_ofs;
         forwardDir=(wp(74)+Vector(0,0,19)-eye).Normalize();
@@ -205,10 +205,10 @@ static void sniperTests(){
         gunEnt=rocketEnt=hit=nullptr;b.enemy.ptr=nullptr;
         std::cout<<(tm?"Red":"Blue")<<" sniper targeting, continuous charge, obstruction, rearm and rocket checks passed.\n";
     }
-    world.pStringBase="floodgate_b3";
+    world.pStringBase=VULPINE_DAM_MAP;
 }
 static void timingTests(){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& b=bots[0];auto& m=state[0];auto& q=packs[0];
     auto resetAt=[&](int cls,int id,int team){
         reset(0,cls,id);b.current_team=team;
@@ -441,10 +441,10 @@ static void timingTests(){
     }
 
     hops[0]=Hop{};
-    const char names[]="floodgate_b3\0drain_grate";
+    const char names[]=VULPINE_DAM_MAP "\0drain_grate";
     world.pStringBase=names;
     resetAt(TFC_CLASS_DEMOMAN,101,0);
-    edict_t grate{};grate.v.targetname=13;grate.v.solid=SOLID_BSP;grate.v.health=1;
+    edict_t grate{};grate.v.targetname=damEntityOffset;grate.v.solid=SOLID_BSP;grate.v.health=1;
     planPack(&b,m);check(m.mode==Free,"already open, skip");
     grateEnt=&grate;
     b.f_think_time+=.6f;b.detpack=0;
@@ -486,7 +486,7 @@ static void timingTests(){
         ++idx;
     }
     check(m.mode==Free&&b.current_wp==107,"resume after blast");
-    world.pStringBase="floodgate_b3";grateEnt=nullptr;
+    world.pStringBase=VULPINE_DAM_MAP;grateEnt=nullptr;
     std::cout<<"Intake grate inventory, water, floor, hold, ladder and covered return passed.\n";
     for(stage=0;stage<3;stage++){
         scriptState();
@@ -536,7 +536,7 @@ static void timingTests(){
 bool bot_can_build_teleporter=true;
 static void fieldDeviceChain(bot_t& b);
 static void maintenanceTests() {
-    using namespace fg;
+    using namespace vulpine::ai;
     redShift=0;
     auto& b=bots[0];
     for(stage=0;stage<3;stage++){
@@ -578,7 +578,7 @@ static void maintenanceTests() {
             b.m_rgAmmo[3]=23;weapon_defs[TF_WEAPON_SPANNER].iAmmo1=3;
             if(!tm){
                 const auto before=world.pStringBase;
-                world.pStringBase="floodgate_b3\0models/sentry3.mdl";gun.v.model=13;
+                world.pStringBase=VULPINE_DAM_MAP "\0models/sentry3.mdl";gun.v.model=damEntityOffset;
                 gun.v.health=180;v.flags=FL_ONGROUND;waves[0]={};
                 fieldDeviceChain(b);
                 condition[0]={};world.pStringBase=before;gun.v.model=0;gun.v.health=136;

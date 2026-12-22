@@ -6,7 +6,7 @@ if(stage==1){
     b.current_weapon.iId=TF_WEAPON_PL;b.current_weapon.iClip=6;
     auto& self=b.pEdict->v;self.flags=FL_ONGROUND;self.team=2;
     auto& u=watch[0];auto& r=traps[0];u={};r={};
-    fg5::carried[0]={};pipes=seriesN=0;command.clear();
+    vulpine::profiles::carried[0]={};pipes=seriesN=0;command.clear();
     check(guardOther(&b) && u.live && !r.sideBank && !u.flag,"ordinary pad trap first");
     ++r.failed;b.f_think_time+=.1f;
     check(guardOther(&b) && r.sideBank && u.place.picked && route(293,u.place.via,1) &&

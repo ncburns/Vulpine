@@ -53,9 +53,9 @@ if(tm==1){
     b.current_team=1;
     trial.item=nullptr;
     check(spawnPost(&b,trial,trial.hide),"CTF home flag also excludes spawn");
-    auto priorKind=fg5::map.kind;fg5::map.kind=fg5::Assault;
+    auto priorKind=vulpine::profiles::map.kind;vulpine::profiles::map.kind=vulpine::profiles::Assault;
     check(!spawnPost(&b,trial,trial.hide),"cap-only post unchanged");
-    fg5::map.kind=priorKind;
+    vulpine::profiles::map.kind=priorKind;
     rooms={};
     rooms.unmarked.push_back({120,0,36});
     check(VulpineSpawnRoom(wp(2)) && !VulpineSpawnRoom(wp(2)+Vector(0,0,105)),

@@ -4,7 +4,7 @@
         reset(0,TFC_CLASS_DEMOMAN,start);b.current_team=1;v.team=2;v.flags=FL_ONGROUND;
         watch[0]={};traps[0]={};
         b.current_weapon.iId=TF_WEAPON_PL;b.current_weapon.iClip=6;
-        check(fg5::defenseItem(&b,&item),"refresh original flag observation");
+        check(vulpine::profiles::defenseItem(&b,&item),"refresh original flag observation");
         if((wp(start)-item.v.origin).Length()>2900){
             // Beyond the guard assignment radius. Still compare approach paths.
             auto& trial=watch[0].place;trial.item=&item;trial.origin=item.v.origin;

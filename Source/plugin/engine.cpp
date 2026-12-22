@@ -1,4 +1,4 @@
-// Modified for Floodgate FG1 on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -150,7 +150,7 @@ edict_t* pfnFindEntityInSphere(edict_t* pEdictStartSearchAfter, const float* org
 	return (*g_engfuncs.pfnFindEntityInSphere)(pEdictStartSearchAfter, org, rad);
 }
 
-extern void FloodgateLostGun(const bot_t&);
+extern void VulpineLostSentry(const bot_t&);
 void pfnRemoveEntity(edict_t* e) {
 	// tell each bot to forget about the removed entity
 	for (bot_t &bot : bots) {
@@ -162,7 +162,7 @@ void pfnRemoveEntity(edict_t* e) {
 
 			if (bot.pEdict->v.playerclass == TFC_CLASS_ENGINEER) {
 				if (bot.sentry_edict == e) {
-                    if (e && bot.has_sentry) FloodgateLostGun(bot);
+                    if (e && bot.has_sentry) VulpineLostSentry(bot);
 					bot.has_sentry = false;
 					bot.sentry_edict = nullptr;
 					bot.SGRotated = false;

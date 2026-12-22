@@ -1,5 +1,4 @@
 // Modified for Vulpine 1.0.1, 2026-12-20. Automatic navigation for maps without waypoint files.
-// Modified for Floodgate FG1 on 2026-12-19. See the accompanying change notes.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -1376,12 +1375,12 @@ void ClientDisconnect(edict_t* pEntity) {
 	}
 }
 
-// Floodgate FG3, 2026-12-19. Keep the normal server call intact.
-extern bool FloodgateSupportCall(edict_t* patient);
+// Keep the normal server call intact.
+extern bool VulpineSupportCall(edict_t* patient);
 void ClientCommand(edict_t* pEntity) {
 	if (mod_id == TFC_DLL && pEntity != nullptr) {
 		const char* pcmd = CMD_ARGV(0);
-        if(pcmd && !std::strcmp(pcmd,"saveme")) FloodgateSupportCall(pEntity);
+        if(pcmd && !std::strcmp(pcmd,"saveme")) VulpineSupportCall(pEntity);
 		const char* arg1 = CMD_ARGV(1);
 		const char* arg2 = CMD_ARGV(2);
 		const char* arg3 = CMD_ARGV(3);

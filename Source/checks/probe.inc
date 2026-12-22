@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 static void pathProbe(int team,int goal){
-    using namespace fg;
+    using namespace vulpine::ai;
     int baseline=0,ba=0,adv=0,bad=0,critical=0,tight=0,unsafe=0,show=0;
     const auto prior=bots[0];auto view=people[0];auto sw=walks[0];auto turn=turns[0];
     for(int i=0;i<num_waypoints;i++){

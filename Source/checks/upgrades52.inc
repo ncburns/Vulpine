@@ -1,15 +1,15 @@
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// FG5.2. Progress through engine-reported level and inventory changes.
+// Modified for Vulpine on 2026-12-19.
+// Progress through engine-reported level and inventory changes.
 // Keep this state local so the following device tests start with a full gun.
 {
     const auto saved=b;const auto savedWave=waves[0];const auto oldSupply=supply[0];
     const auto oldCondition=condition[0];const auto oldBase=world.pStringBase;
     const auto oldGun=*b.sentry_edict;
-    const char fgNames[]="floodgate_b3\0models/sentry1.mdl\0models/sentry2.mdl\0models/sentry3.mdl";
+    const char damNames[]=VULPINE_DAM_MAP "\0models/sentry1.mdl\0models/sentry2.mdl\0models/sentry3.mdl";
     const char dbNames[]="dustbowl\0models/sentry1.mdl\0models/sentry2.mdl\0models/sentry3.mdl";
-    const bool local=enabled();
-    world.pStringBase=local?fgNames:dbNames;
-    const int first=local?13:9;
+    const bool local=usesDamLayout();
+    world.pStringBase=local?damNames:dbNames;
+    const int first=local?damEntityOffset:sizeof("dustbowl");
     auto& gv=b.sentry_edict->v;
     gv.health=gv.max_health=100;gv.model=first;
     b.currentJob=0; b.jobType[0]=JOB_NONE;

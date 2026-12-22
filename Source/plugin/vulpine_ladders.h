@@ -30,7 +30,7 @@ inline int rungEnd(int i,int dir){
     return i;
 }
 inline bool climbLife(const Rungs& c,const bot_t* b){
-    return c.player==b->pEdict && c.graph==fgGraph && c.team==b->current_team &&
+    return c.player==b->pEdict && c.graph==vulpineGraphRevision && c.team==b->current_team &&
            c.spawn==b->last_spawn_time && c.last<=b->f_think_time &&
            b->f_think_time-c.last<1.f;
 }
@@ -47,7 +47,7 @@ inline bool requestRungs(bot_t* b,int next){
     if(diff.Length2D()<25 || diff.Length2D()>88)return false;
     const auto d=standing(v)-waypoints[i].origin;
     if(d.Length2D()>73 || (v.movetype!=MOVETYPE_FLY && (std::fabs(d.z)>38 || !(v.flags&FL_ONGROUND))))return false;
-    c={};c.player=b->pEdict;c.graph=fgGraph;c.team=b->current_team;c.spawn=b->last_spawn_time;
+    c={};c.player=b->pEdict;c.graph=vulpineGraphRevision;c.team=b->current_team;c.spawn=b->last_spawn_time;
     c.low=low;c.high=high;c.dir=dir;c.last=c.progress=b->f_think_time;
     turns[b-bots]={};
     return true;

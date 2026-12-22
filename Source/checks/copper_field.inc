@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 static void testRungsAndCannon(){
-    using namespace fg;
+    using namespace vulpine::ai;
     int count=0;
     auto& b=bots[0];
     for(int low=0;low<num_waypoints;low++){
@@ -77,7 +77,7 @@ static void testRungsAndCannon(){
 // debit and a subsequent owned entity. No changes to the map or inventories
 // are made by the live plugin.
 static void fieldDeviceChain(bot_t& b){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto save=b;auto& v=b.pEdict->v;auto pos=v;
     edict_t units[3]{};
     b.f_think_time+=7;
@@ -111,7 +111,7 @@ static void fieldDeviceChain(bot_t& b){
     b=save;v=pos;builds[0]={};command.clear();
 }
 static void copperShot(bot_t& b){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& v=b.pEdict->v;
     auto& w=watch[0];auto& p=w.place;auto at=p.pose;
     int prev=b.current_wp;
@@ -119,7 +119,7 @@ static void copperShot(bot_t& b){
     if(indexOK(p.via))b.current_wp=p.via;
     v.origin=at;v.velocity=Vector(0,0,0);bool shot=false;
     if(w.flag){
-        auto& item=fg5::carried[1-b.current_team];
+        auto& item=vulpine::profiles::carried[1-b.current_team];
         item.spotted=b.f_think_time-4.2f;
         item.pos.x+=4;
         check(guardOther(&b) && w.flag==item.e && (p.pose-at).Length()<1,
@@ -142,7 +142,7 @@ static void copperShot(bot_t& b){
 // Follow local movement from the last route leg. Do not snap to the
 // placement or landing mark, and cap changes in speed per ground step.
 static void copperRun(bot_t& b){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& v=b.pEdict->v;
     auto delta=Vector(b.f_move_speed,-b.f_side_speed,0)-v.velocity;
     v.velocity=v.velocity+delta.Normalize()*std::min(77.f,delta.Length2D());
@@ -152,7 +152,7 @@ static void copperRun(bot_t& b){
     v.origin=feet;
 }
 static void copperBuildApproach(bot_t& b,int spot){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& v=b.pEdict->v;auto& j=b.job[0];
     auto saved=b;auto initial=v;auto wr=windows[0];auto local=builds[0];
     auto old=turns[0];auto prev=forwardDir;auto receipt=receipts[0];
@@ -176,7 +176,7 @@ static void copperBuildApproach(bot_t& b,int spot){
     std::cout<<"  running SG setup "<<b.f_think_time-begin<<" seconds"<<std::endl;
     check(j.phase==1 && command=="build" && cmdArg=="2" && !windows[0].attempt,
           "first sentry command from running start without pacing");
-    if(generated.objectives[0].cap==fg5::map.goal[fg5::map.attacker]){
+    if(generated.objectives[0].cap==vulpine::profiles::map.goal[vulpine::profiles::map.attacker]){
         auto first=windows[0].expected;
         constructionReply("#Build_noroom");command.clear();
         for(int i=0;i<30 && command!="build";++i){
@@ -193,7 +193,7 @@ static void copperBuildApproach(bot_t& b,int spot){
     forwardDir=prev;command.clear();
 }
 static void copperPad(bot_t& b,int cap){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& v=b.pEdict->v;auto& job=b.job[0];
     int from=b.current_wp,to=-1;
     for(int i=0;i<num_waypoints && from!=job.waypoint;++i){
@@ -260,9 +260,9 @@ static void copperPad(bot_t& b,int cap){
           "first stance issued cap dispenser command");
 }
 static void copperPack(bot_t& b,int cap){
-    using namespace fg;
+    using namespace vulpine::ai;
     auto& v=b.pEdict->v;b.current_wp=cap;v.origin=wp(cap);
-    for(int i=0;i<num_waypoints;i++)if(fg5::usable(i,b.current_team) && (v.origin-wp(i)).Length()<4){
+    for(int i=0;i<num_waypoints;i++)if(vulpine::profiles::usable(i,b.current_team) && (v.origin-wp(i)).Length()<4){
         b.current_wp=i;break;
     }
     b.detpack=2;packs[0]={};Move& m=state[0];m.team=b.current_team;m.player=b.pEdict;
@@ -290,7 +290,7 @@ static void copperPack(bot_t& b,int cap){
 }
 
 static void copperSpy(bot_t& b,Vector turret){
-    using namespace fg;
+    using namespace vulpine::ai;
     // Use the projected position of an actual opposing SG candidate.
     // No sentry color or builder is provided, only its team.
     auto& v=b.pEdict->v;int start=b.current_wp;

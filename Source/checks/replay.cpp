@@ -1,6 +1,4 @@
-// Modified for FoXBot FG5.8 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Compiles the production tactics header against the real FoXBot SDK.
 // The test world, fixture links, bot state and server calls are supplied here.
@@ -17,8 +15,8 @@
 #include "waypoint.cpp"
 #include "bot_func.h"
 #include "bot_job_assessors.h"
-#include "floodgate_guard.h"
-#include "fg_motion.h"
+#include "vulpine_tactics.h"
+#include "vulpine_motion.h"
 
 int JobDetpackWaypoint(bot_t*);
 int spawnAreaWP[4]={-1,-1,-1,-1};
@@ -41,6 +39,9 @@ enginefuncs_t g_engfuncs{};
 globalvars_t world{};
 globalvars_t* gpGlobals=&world;
 jobList_struct jl[JOB_TYPE_TOTAL]{};
+// Negative control to catch accidental activation on earlier layouts.
+static constexpr char previousDamMap[] = "floodgate_b2";
+static constexpr int damEntityOffset = sizeof(VULPINE_DAM_MAP);
 static int stage=0;
 static int redShift=0;
 static edict_t *gunEnt=nullptr,*rocketEnt=nullptr,*pipeEnt=nullptr,*hit=nullptr;
@@ -104,7 +105,7 @@ int loadEdges(){
             for(int j=0;j<MAX_PATH_INDEX;j++){
                 segment->index[j]=-1;
                 if(n>0){
-                    int target=get<short>(); assert(fg::indexOK(target));
+                    int target=get<short>(); assert(vulpine::ai::indexOK(target));
                     segment->index[j]=target;
                     --n;
                 }
@@ -263,9 +264,9 @@ void UTIL_SelectItem(edict_t*,const char* name){fired=true;selections.emplace_ba
 static void face(const float*,float* f,float*,float*){forwardDir.CopyToArray(f);}
 static int fakeOffset(const edict_t* e){return e!=nullptr;}
 static void reset(int i,int cls,int wp){
-    fg::volleys[i]={}; // Independent scenario with a new match clock.
-    fg::lastRocket[i]={}; // A fresh simulated player, even if its slot and clock are reused.
-    fg::orders[i]={};
+    vulpine::ai::volleys[i]={}; // Independent scenario with a new match clock.
+    vulpine::ai::lastRocket[i]={}; // A fresh simulated player, even if its slot and clock are reused.
+    vulpine::ai::orders[i]={};
     auto& b=bots[i];b=bot_t{};b.pEdict=&people[i];people[i]=edict_t{};
     b.hw={-1,-1,0,0.f};
     b.is_used=true;b.current_team=1;b.mission=ROLE_DEFENDER;b.current_wp=wp;
@@ -277,10 +278,10 @@ int CountPipebombs(const bot_t*){return pipes;}
 
 #include "movement.inc"
 #include "objectives.inc"
-#include "fg3.inc"
+#include "vulpine_stage_tests.inc"
 #include "cannon55.inc"
 #include "scenarios.inc"
 bool VectorsNearerThan(const Vector& a,const Vector& b,double d){return (a-b).Length()<d;}
 // As in util.cpp, for linking the stock assessor fallback.
 bool IsAlive(const edict_t* pEdict) { return pEdict->v.deadflag == DEAD_NO && pEdict->v.health > 0 && !(pEdict->v.flags & FL_NOTARGET) && pEdict->v.movetype != MOVETYPE_NOCLIP; }
-bool WaypointVisibleFromTo(int i,int j){return fg::indexOK(i) && fg::indexOK(j) && fg::clear(fg::wp(i),fg::wp(j));}
+bool WaypointVisibleFromTo(int i,int j){return vulpine::ai::indexOK(i) && vulpine::ai::indexOK(j) && vulpine::ai::clear(vulpine::ai::wp(i),vulpine::ai::wp(j));}

@@ -4,7 +4,7 @@ void UTIL_BotLogPrintf(const char *, ...) {}
 // Copper, 2026-12-20. Uses the caller's map. No bundled routes or game files.
 #include "copper_field.inc"
 static void barrierChecks(const char *file,bool ostargh=false) {
-    using namespace fg;
+    using namespace vulpine::ai;
     in.close();
     in.clear();
     in.open(file, std::ios::binary);
@@ -82,7 +82,7 @@ static void barrierChecks(const char *file,bool ostargh=false) {
                     }
                 check(start >= 0, "active spawn bank");
                 VulpineSpawn(tm, wp(start));
-                check(fg5::available() && fg5::map.attacker == turn && fg5::map.goal[turn] == pair.cap,
+                check(vulpine::profiles::available() && vulpine::profiles::map.attacker == turn && vulpine::profiles::map.goal[turn] == pair.cap,
                       "live stage");
                 if(!turn && !bank)attackTrials(step,start,pair.cap);
                 if(!ostargh && !turn && bank)fieldLaunches(step,tm,start,pair.flag,TFC_CLASS_SOLDIER);
@@ -255,7 +255,7 @@ static void barrierChecks(const char *file,bool ostargh=false) {
                     flag.v.origin = wp(watch[0].post) - Vector(0, 0, 26);
                     flag.v.model = 45;
                     copperShot(b);
-                    check(fg5::defenseItem(&b, &flag), "recognize already dropped flag");
+                    check(vulpine::profiles::defenseItem(&b, &flag), "recognize already dropped flag");
                     b.f_think_time += .1f;
                     check(guardOther(&b) && watch[0].flag == &flag, "move trap to observed drop");
                     copperShot(b);
@@ -274,7 +274,7 @@ static void barrierChecks(const char *file,bool ostargh=false) {
                         check(p.screen && crouchHidden(p.hide,p.watch) && postView(&b,p,p.hide),
                               "conceal from the incoming lane within observation range");
                     }
-                    fg5::carried[turn] = {};
+                    vulpine::profiles::carried[turn] = {};
                 } else {
                     check(defendedPad(&b) < 0, "attackers skip pad trap");
                     int k = -1;

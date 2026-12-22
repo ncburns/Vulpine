@@ -1,5 +1,4 @@
 // Modified for Vulpine 1.0.1, 2026-12-20. Automatic navigation for maps without waypoint files.
-// Modified for FoXBot FG5 Universal on 2026-12-19. See the accompanying change notes.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -170,8 +169,8 @@ void WaypointFree() {
 }
 
 // initialize the waypoint structures...
-unsigned fgGraph=1;
-bool fgGraphReady(){
+unsigned vulpineGraphRevision=1;
+bool VulpineGraphReady(){
     return route_num_waypoints==static_cast<unsigned>(num_waypoints) && from_to[0] && shortest_path[0];
 }
 static void VulpineClear();
@@ -179,7 +178,7 @@ static int VulpinePhasePost(int index,int team);
 void WaypointInit() {
     VulpineClear();
     route_num_waypoints=0;
-    ++fgGraph;
+    ++vulpineGraphRevision;
 	int i;
 
 	// free the visibility table from a previous map
@@ -3120,7 +3119,7 @@ static void WaypointFloyds(unsigned int* path, unsigned int* to) {
 // Set up the matrices for the waypoints and their paths, so that they are
 // ready for use by the bots.
 static void WaypointRouteInit() {
-    ++fgGraph;
+    ++vulpineGraphRevision;
 	if (num_waypoints < 1) // sanity check
 		return;
 
@@ -3269,7 +3268,7 @@ static void WaypointRouteInit() {
 			if (waypoints[i].flags & W_FL_TEAM_SPECIFIC) {
 				// Put the waypoint index, and the team # into the list.
 				RJPoints[RJIndex][0] = i;
-				// FG5: jump flags belong to the current waypoint. TFC uses zero-based teams.
+				// Jump flags belong to the current waypoint. TFC uses zero-based teams.
 				RJPoints[RJIndex][1] = waypoints[i].flags & W_FL_TEAM;
 				teamCount[RJPoints[RJIndex][1]]++;
 				RJIndex++;

@@ -1,29 +1,31 @@
 #!/usr/bin/env python3
-"""Extract a temporary test scene from a B3 ZIP or a GoldSrc BSP."""
+"""Extract a temporary test scene from a map ZIP or a GoldSrc BSP."""
 import argparse, hashlib, re, struct, zipfile, pathlib
 p=argparse.ArgumentParser()
 p.add_argument('zip')
 p.add_argument('output')
 p.add_argument('waypoints')
 args=p.parse_args()
-is_dust=pathlib.Path(args.zip).suffix.lower()=='.bsp'
+is_bsp=pathlib.Path(args.zip).suffix.lower()=='.bsp'
 generated=args.waypoints=='-'
 if generated:
     bsp=pathlib.Path(args.zip).read_bytes()
-elif is_dust:
+elif is_bsp:
     bsp=pathlib.Path(args.zip).read_bytes()
     fwp=pathlib.Path(args.waypoints).read_bytes()
     print(pathlib.Path(args.zip).stem,hashlib.sha256(bsp).hexdigest(),hashlib.sha256(fwp).hexdigest())
 else:
+    # Match the BSP to the map recorded in the supplied waypoint file.
+    fwp=pathlib.Path(args.waypoints).read_bytes()
+    map_id=struct.unpack_from('<8siii32s',fwp)[4].split(b'\0')[0].lower()
     with zipfile.ZipFile(args.zip) as z:
         def read(suffix):
-            names=[n for n in z.namelist() if n.lower().endswith('/floodgate_b3.'+suffix)]
+            names=[n for n in z.namelist() if pathlib.PurePosixPath(n).name.lower()==map_id.decode('ascii')+'.'+suffix]
             assert len(names)==1
             data=z.read(names[0])
             print(suffix,hashlib.sha256(data).hexdigest())
             return data
         bsp=read('bsp')
-        fwp=pathlib.Path(args.waypoints).read_bytes()
 assert struct.unpack_from('<i',bsp)[0]==30
 ls=[bsp[o:o+n] for o,n in struct.iter_unpack('<II',bsp[4:124])]
 ents=[dict(re.findall(r'"([^"]*)"\s*"([^"]*)"',x)) for x in re.findall(r'\{([^{}]*)\}',ls[0].decode('latin1'))]
@@ -31,8 +33,9 @@ walls=[0]+[int(e['model'][1:]) for e in ents if e.get('classname')=='func_wall' 
 models=list(struct.iter_unpack('<9f7i',ls[14]))
 if not generated:
     mh,version,_,n,name=struct.unpack_from('<8siii32s',fwp)
-    expected=pathlib.Path(args.zip).stem.lower().encode() if is_dust else b'floodgate_b3'
-    assert version==5 and mh.startswith(b'FoXBot') and 0<n<=1024 and name.split(b'\0')[0].lower()==expected
+    assert version==5 and mh.startswith(b'FoXBot') and 0<n<=1024
+    if is_bsp:
+        assert name.split(b'\0')[0].lower()==pathlib.Path(args.zip).stem.lower().encode()
     end=52+n*20
     for i in range(n):
         c=struct.unpack_from('<h',fwp,end)[0]

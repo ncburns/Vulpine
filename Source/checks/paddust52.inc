@@ -1,6 +1,4 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
             if(tm) {
                 pads[0]={};waves[0]={};condition[0]={};
                 b.current_wp=spot;b.jobType[0]=JOB_NONE;b.m_rgAmmo[3]=200;
@@ -15,7 +13,7 @@
                 check(queuePad(&b),"Red Dustbowl pad before local depot");
                 auto& task=b.job[0];
                 auto& a=pads[0];
-                check(assess_JobBuildDispenser(&b,task)>765 && task.waypointTwo==fg5::map.goal[0] &&
+                check(assess_JobBuildDispenser(&b,task)>765 && task.waypointTwo==vulpine::profiles::map.goal[0] &&
                       route(spot,task.waypoint,1) && route(task.waypoint,spot,1),"Dustbowl round trip");
                 const Vector entryDir[]={Vector(0,1,0),Vector(1,0,0),Vector(0,-1,0)};
                 const auto front=entryDir[stage];
@@ -123,7 +121,7 @@
                 Vector along=front;
                 auto runWatch=[&](){command.clear();b.f_think_time+=.4f;watchPad(&b);};
                 auto& runner=carrier.v;
-                runner.origin=center54+along*(enabled()?145:129)+Vector(0,0,20);
+                runner.origin=center54+along*(usesDamLayout()?145:129)+Vector(0,0,20);
                 runner.velocity=-along*285;
                 runWatch();check(command=="detdispenser","intercept runner 49 units before capture");
                 gpGlobals->maxClients=1;
@@ -154,7 +152,7 @@
                 item.v.origin=center+Vector(0,0,10);command.clear();
                 watchPad(&b);universal(&b);
                 check(serviceTrips[0].slot<0 && command.empty(),"leave active Dustbowl trap in place with flag nearby");
-                item.v.origin=wp(fg5::map.home[0]);b.f_think_time+=.08f;
+                item.v.origin=wp(vulpine::profiles::map.home[0]);b.f_think_time+=.08f;
                 watchPad(&b);
                 bool visiting=universal(&b);
                 auto& trip=serviceTrips[0];

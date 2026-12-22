@@ -97,7 +97,7 @@ static void chainTests(){
     for(int i=0;i<3;++i){
         const auto& j=generated.objectives[i];
         assert(j.group==(i==0?79:i==1?4:56));
-        assert(fg5::available() && fg5::map.destination(0)==j.cap && fg5::map.defend(1)==j.cap);
+        assert(vulpine::profiles::available() && vulpine::profiles::map.destination(0)==j.cap && vulpine::profiles::map.defend(1)==j.cap);
         route(j.flag,j.cap,0);
         if(i==0){
             VulpineScored("orchard");VulpineScored("orchard");
@@ -110,9 +110,9 @@ static void chainTests(){
             edict_t fresh{};
             fresh.v.origin=waypoints[generated.objectives[2].flag].origin;
             fresh.v.solid=SOLID_TRIGGER;fresh.v.impulse=339;
-            fg5::HandoffScan pass;pass.observe(&fresh,-1);pass.finish();
-            assert(VulpineRelayStage()==2 && fg5::waiting.dropped());
-            fg5::waiting={};
+            vulpine::profiles::HandoffScan pass;pass.observe(&fresh,-1);pass.finish();
+            assert(VulpineRelayStage()==2 && vulpine::profiles::waiting.dropped());
+            vulpine::profiles::waiting={};
         }
     }
     VulpineScored("finish");VulpineFollowFlag(0,-1);
@@ -132,7 +132,7 @@ static void chainTests(){
     assert(VulpineRelayStage()==0 && VulpineNamedStage("standard")==0 && VulpineNamedStage("other")==-1);
     edict_t flag{},player{};flag.v.solid=SOLID_TRIGGER;flag.v.impulse=79;
     auto see=[&](){
-        fg5::HandoffScan scan;scan.observe(&flag,flag.v.owner?0:-1);scan.finish();
+        vulpine::profiles::HandoffScan scan;scan.observe(&flag,flag.v.owner?0:-1);scan.finish();
     };
     flag.v.origin=waypoints[generated.objectives[0].flag].origin;see();
     flag.v.owner=&player;see();
@@ -142,10 +142,10 @@ static void chainTests(){
     flag.v.effects=EF_NODRAW;see();
     flag.v.effects=0;see();
     assert(VulpineRelayStage()==1 && VulpineNamedStage("standard")==1 &&
-           fg5::map.destination(0)==generated.objectives[1].cap && fg5::waiting.dropped());
+           vulpine::profiles::map.destination(0)==generated.objectives[1].cap && vulpine::profiles::waiting.dropped());
     flag.v.owner=&player;see();VulpineScored("in");
-    assert(VulpineRelayStage()==1 && fg5::map.defend(1)==generated.objectives[1].cap);
-    fg5::waiting={};fg5::carried[0]={};
+    assert(VulpineRelayStage()==1 && vulpine::profiles::map.defend(1)==generated.objectives[1].cap);
+    vulpine::profiles::waiting={};vulpine::profiles::carried[0]={};
     const auto forced=arena(false,false,rules+R"ents(
 { "classname" "i_t_g" "targetname" "deploy" "goal_result" "32" }
 )ents");
@@ -211,10 +211,10 @@ static void securityTest(){
     for(int pass=0;pass<2;++pass){
         VulpineMapStart();
         assert(VulpineHasControls() && generated.switches.size()==1 && cached==prior+pass);
-        assert(fg5::available() && fg5::map.kind==fg5::Capture);
+        assert(vulpine::profiles::available() && vulpine::profiles::map.kind==vulpine::profiles::Capture);
         Vector target;int via=-1;
         auto control=[&](int t){
-            return VulpineControl(t,generated.starts[t].index,fg5::map.home[t],target,via);
+            return VulpineControl(t,generated.starts[t].index,vulpine::profiles::map.home[t],target,via);
         };
         beam.v.solid=SOLID_TRIGGER;
         assert(control(1)==nullptr);
@@ -222,7 +222,7 @@ static void securityTest(){
         route(generated.starts[0].index,via,0);
         beam.v.solid=SOLID_NOT;
         assert(!control(0) && via<0);
-        route(fg5::map.home[0],fg5::map.goal[0],0);
+        route(vulpine::profiles::map.home[0],vulpine::profiles::map.goal[0],0);
         beam.v.solid=SOLID_TRIGGER;
         assert(control(0)==&button);
     }
@@ -236,11 +236,11 @@ static void arenaTests() {
     resetName("twolanes");
     bsp = arena(true);
     VulpineMapStart();
-    assert(VulpineAutomatic() && fg5::available() && fg5::map.kind == fg5::Capture);
+    assert(VulpineAutomatic() && vulpine::profiles::available() && vulpine::profiles::map.kind == vulpine::profiles::Capture);
     assert(!generated.staged && generated.objectives.size() == 2);
     int stations = 0;
     for (auto &j : generated.objectives) {
-        assert(fg5::map.goal[j.team] == j.cap && fg5::map.home[j.team] == j.flag);
+        assert(vulpine::profiles::map.goal[j.team] == j.cap && vulpine::profiles::map.home[j.team] == j.flag);
         route(j.flag, j.cap, j.team);
         assert(WaypointDistanceFromTo(j.flag, j.cap, 1 - j.team) < 0);
     }
@@ -268,7 +268,7 @@ static void arenaTests() {
     resetName("freeplay");
     bsp = arena(false);
     VulpineMapStart();
-    assert(VulpineAutomatic() && generated.objectives.empty() && !fg5::available());
+    assert(VulpineAutomatic() && generated.objectives.empty() && !vulpine::profiles::available());
     route(generated.starts[0].index, generated.starts[1].index, 0);
     bool gun = false;
     for (const auto &a : generated.nodes)

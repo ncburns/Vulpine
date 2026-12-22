@@ -6,7 +6,7 @@
    auto life=lives[0];auto before=watch[0];auto st=traps[0];auto orderCopy=orders[0];
    auto oldbrush=closedBrush;auto oldStep=walks[0];auto oldTurn=turns[0];
    auto oldWalk=canWalk;canWalk=true;
-   const int post=flood?approachPad(phase+3):hatchMap?b.current_wp:std::array<int,3>{78,293,237}[phase];
+   const int post=damLayout?approachPad(phase+3):hatchMap?b.current_wp:std::array<int,3>{78,293,237}[phase];
    for(int attempt:{0,1,2,3,4,5,6,7,8}){
       b=copy;run=mv;order=pack;dv=fields;lives[0]=life;watch[0]=before;traps[0]=st;orders[0]=orderCopy;
       if(attempt){
@@ -21,13 +21,13 @@
       if(attempt==5)b.routeFailureTally=6;
       if(attempt==6){
           b.detpack=0;
-          if(flood)drive(&b);else universal(&b);
+          if(damLayout)drive(&b);else universal(&b);
           check(!order.gate && run.mode!=Plant,"no gate order with empty inventory");
           continue;
       }
       if(attempt==7){
           b.jobType[1]=JOB_AVOID_AREA_DAMAGE;
-          if(flood)drive(&b);else universal(&b);
+          if(damLayout)drive(&b);else universal(&b);
           check(!order.gate,"resolve immediate danger before gate duty");
           b.jobType[1]=JOB_NONE;b.f_think_time+=.1f;
       }
@@ -36,7 +36,7 @@
           order.node=post;order.point=wp(post);run.limit=145.f;
       }
       dv.button=0;b.f_move_speed=0;
-      const bool control=flood?drive(&b):universal(&b);
+      const bool control=damLayout?drive(&b):universal(&b);
       check(control && order.gate && run.mode==Plant && currentOpening(order) &&
             run.limit==order.opening && !run.held && !b.f_pause_time,
             "opening duty wins first decision even with a cap trap or teleport queued");

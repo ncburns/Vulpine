@@ -1,4 +1,4 @@
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 //
 // FoXBot - AI Bot for Halflife's Team Fortress Classic
 //

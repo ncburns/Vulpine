@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.3. Replay consecutive flag pickups and step through the real next
+// Replay consecutive flag pickups and step through the real next
 // hops. Check the gate actually used, not just the requested split.
 {
     const int fork=std::array<int,3>{46,165,462}[stage];

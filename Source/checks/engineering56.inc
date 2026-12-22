@@ -1,10 +1,10 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.6. Walk the actual B3 tool rooms with controlled frames and replies.
+// Walk the actual B3 tool rooms with controlled frames and replies.
 {
     const auto saved=recentBuilds[0];
     auto names=world.pStringBase;
-    world.pStringBase="floodgate_b3\0models/sentry1.mdl\0building_dispenser\0models/sentry3.mdl";
+    world.pStringBase=VULPINE_DAM_MAP "\0models/sentry1.mdl\0building_dispenser\0models/sentry3.mdl";
     setup(TFC_CLASS_ENGINEER,stage==2?628:room,1);
     windows[0]={};serviceTrips[0]={};b.currentJob=0;b.jobType[0]=JOB_BUILD_SENTRY;
     b.m_rgAmmo[3]=200;weapon_defs[TF_WEAPON_SPANNER].iAmmo1=3;
@@ -133,7 +133,7 @@
         std::cout<<"Spillway approach from doorway in "<<frames<<" simulated frames.\n";
     }
     edict_t sg{};
-    sg.v.health=sg.v.max_health=100;sg.v.model=13;
+    sg.v.health=sg.v.max_health=100;sg.v.model=damEntityOffset;
     sg.v.origin=stage==2?windows[0].expected:at+(stage?ray.Normalize():Vector(-1,0,0))*64;
     sg.v.absmin=sg.v.origin-Vector(13,13,24);sg.v.absmax=sg.v.origin+Vector(13,13,24);
     if(stage==2){
@@ -164,8 +164,8 @@
     check((v.origin-sg.v.origin).Length2D()<62 && n<158,"wrench after returning to own gun");
     std::cout<<"Tool room "<<stage+1<<" returned to the sentry after resupply.\n";
     if(stage){
-        sg.v.model=sizeof("floodgate_b3\0models/sentry1.mdl\0building_dispenser");
-        edict_t unit{};unit.v.classname=sizeof("floodgate_b3\0models/sentry1.mdl");
+        sg.v.model=sizeof(VULPINE_DAM_MAP "\0models/sentry1.mdl\0building_dispenser");
+        edict_t unit{};unit.v.classname=sizeof(VULPINE_DAM_MAP "\0models/sentry1.mdl");
         unit.v.health=29;unit.v.max_health=150;unit.v.team=2;unit.v.owner=b.pEdict;
         unit.v.origin=wp(bagID);b.dispenser_edict=&unit;unit.v.origin.x+=420;
         b.f_think_time+=2;v.button=0;

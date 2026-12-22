@@ -1,9 +1,4 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.3 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.2 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -45,8 +40,8 @@
 #include "bot_job_think.h"
 #include "bot_navigate.h"
 #include "bot_weapons.h"
-// Floodgate behavior experiment, 2026-12-18
-#include "floodgate_guard.h"
+// Vulpine bot tactics, 2026-12-18
+#include "vulpine_tactics.h"
 
 // team data /////////////////////////
 extern int RoleStatus[];
@@ -213,7 +208,7 @@ int BufferedJobIndex(const bot_t *pBot, const int JobType) {
 // you wish to add.  Importantly it will clear all of the new job's data before
 // giving you a pointer to it.
 job_struct* InitialiseNewJob(const bot_t* pBot, const int newJobType) {
-    if((newJobType==JOB_CHAT || newJobType==JOB_REPORT) && fg::enabled()) return nullptr;
+    if((newJobType==JOB_CHAT || newJobType==JOB_REPORT) && vulpine::ai::usesDamLayout()) return nullptr;
 	int i;
 
 	// abort if the job is in the job buffer already
@@ -377,7 +372,7 @@ static void RefreshJobBuffer(bot_t* pBot) {
 // This function is the hub of bot behaviour with regards to the job buffer.
 // It is responsible for making bots carry out whatever their current job is
 // via one of the job type functions.
-extern bool FGAdvanceAfterAssessment(bot_t* b);
+extern bool VulpineAdvanceAfterAssessment(bot_t* b);
 void BotRunJobs(bot_t* pBot) {
 	// keep the buffer up to date
 	RefreshJobBuffer(pBot);
@@ -392,12 +387,12 @@ void BotRunJobs(bot_t* pBot) {
 			pBot->currentJob = i;
             // The cap job can occur earlier in the buffer than the
             // drop job. Finish comparing all jobs for these defenders.
-            if((!fg::enabled() && !fg5::active(pBot)) || (pBot->pEdict->v.playerclass!=TFC_CLASS_DEMOMAN &&
+            if((!vulpine::ai::usesDamLayout() && !vulpine::profiles::active(pBot)) || (pBot->pEdict->v.playerclass!=TFC_CLASS_DEMOMAN &&
                pBot->pEdict->v.playerclass!=TFC_CLASS_ENGINEER))break;
 		}
 	}
 
-    if(FGAdvanceAfterAssessment(pBot))return;
+    if(VulpineAdvanceAfterAssessment(pBot))return;
 
 	// abort if no jobs were found in the buffer
 	if (pBot->jobType[pBot->currentJob] == JOB_NONE) {
@@ -422,9 +417,9 @@ void BotRunJobs(bot_t* pBot) {
 void BotJobThink(bot_t* pBot) {
     // React to damage this frame, including while headed to a bag. Keep
     // normal navigation recovery if the current waypoint is invalid.
-    fg::observeWave(pBot);
+    vulpine::ai::observeWave(pBot);
     if(pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER &&
-       (VulpineAutomatic() || (fg5::active(pBot) && fg5::onward())) &&
+       (VulpineAutomatic() || (vulpine::profiles::active(pBot) && vulpine::profiles::onward())) &&
        pBot->current_wp>=0 && !pBot->bot_has_flag && pBot->pEdict->v.health>=30 &&
        pBot->f_periodicAlert1<=pBot->f_think_time && BufferedJobIndex(pBot,JOB_SNIPE)<0){
         if(auto* sniper=InitialiseNewJob(pBot,JOB_SNIPE)){
@@ -436,39 +431,39 @@ void BotJobThink(bot_t* pBot) {
     }
     // Start the cap job as soon as its gun condition clears. Do not
     // wait for the periodic class roll or a routine 200-metal refill.
-    if(fg::engineer(pBot) && !pBot->has_dispenser &&
-       fg::indexOK(pBot->current_wp) && fg::defendedPad(pBot)>=0 &&
-       !fg::urgentRepair(pBot) && !fg::upgrading(pBot) && fg::canPad(pBot)){
-        if(BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0 || fg::queuePad(pBot))return;
-        if(fg::savingForPad(pBot))fg::upkeep(pBot);
+    if(vulpine::ai::engineer(pBot) && !pBot->has_dispenser &&
+       vulpine::ai::indexOK(pBot->current_wp) && vulpine::ai::defendedPad(pBot)>=0 &&
+       !vulpine::ai::urgentRepair(pBot) && !vulpine::ai::upgrading(pBot) && vulpine::ai::canPad(pBot)){
+        if(BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0 || vulpine::ai::queuePad(pBot))return;
+        if(vulpine::ai::savingForPad(pBot))vulpine::ai::upkeep(pBot);
     }
     // A staged attack can connect its spawn on the opening metal run.
     if(pBot->f_periodicAlert1<=pBot->f_think_time &&
-       (((VulpineAutomatic() || fg::fieldBuilder(pBot)) && fg::liveGun(pBot)) ||
-        (bot_can_build_teleporter && !pBot->has_sentry && fg::attackLink(pBot))) &&
-       fg::queueDevice(pBot,bot_can_build_teleporter))return;
-    if((fg::urgentRepair(pBot) || fg::upgrading(pBot) || fg::guardGun(pBot)) && fg::indexOK(pBot->current_wp) &&
-       !pBot->nadePrimed && !(fg::buildingHere(pBot) && pBot->job[pBot->currentJob].phase>0)){
+       (((VulpineAutomatic() || vulpine::ai::fieldBuilder(pBot)) && vulpine::ai::liveGun(pBot)) ||
+        (bot_can_build_teleporter && !pBot->has_sentry && vulpine::ai::attackLink(pBot))) &&
+       vulpine::ai::queueDevice(pBot,bot_can_build_teleporter))return;
+    if((vulpine::ai::urgentRepair(pBot) || vulpine::ai::upgrading(pBot) || vulpine::ai::guardGun(pBot)) && vulpine::ai::indexOK(pBot->current_wp) &&
+       !pBot->nadePrimed && !(vulpine::ai::buildingHere(pBot) && pBot->job[pBot->currentJob].phase>0)){
         // Re-evaluate both halves of the metal run together. A partial
         // pickup must not cause a trip back with too little for an upgrade.
-        fg::upkeep(pBot);
+        vulpine::ai::upkeep(pBot);
         const int service=BufferedJobIndex(pBot,JOB_MAINTAIN_OBJECT);
         const int ammo=BufferedJobIndex(pBot,JOB_GET_AMMO);
-        if(service>=0 && fg::own(pBot,pBot->job[service]))
-            pBot->job[service].priority=fg::servicePriority(pBot,pBot->job[service]);
+        if(service>=0 && vulpine::ai::own(pBot,pBot->job[service]))
+            pBot->job[service].priority=vulpine::ai::servicePriority(pBot,pBot->job[service]);
         if(ammo>=0)pBot->job[ammo].priority=assess_JobGetAmmo(pBot,pBot->job[ammo]);
         if(service>=0 || ammo>=0)return;
     }
     // An Engineer leaving a stock-map spawn should commit to getting
     // metal and building before a routine armour/roaming request wins.
-    if(fg5::active(pBot) && fg::engineer(pBot) && !pBot->has_sentry &&
-       fg::indexOK(pBot->current_wp) && pBot->pEdict->v.health>=35 && !pBot->nadePrimed &&
+    if(vulpine::profiles::active(pBot) && vulpine::ai::engineer(pBot) && !pBot->has_sentry &&
+       vulpine::ai::indexOK(pBot->current_wp) && pBot->pEdict->v.health>=35 && !pBot->nadePrimed &&
        (pBot->f_periodicAlert1<=pBot->f_think_time || BufferedJobIndex(pBot,JOB_BUILD_SENTRY)>=0)){
         int queued=BufferedJobIndex(pBot,JOB_BUILD_SENTRY);
         if(queued>=0 && !pBot->job[queued].phase && pBot->f_periodicAlert1<=pBot->f_think_time &&
            VulpineRefill(pBot->job[queued].waypoint,pBot->current_team)<0 &&
-           !fg::stagePost(pBot,pBot->job[queued].waypoint)){
-            int gate=fg::stagedGateSite(pBot);
+           !vulpine::ai::stagePost(pBot,pBot->job[queued].waypoint)){
+            int gate=vulpine::ai::stagedGateSite(pBot);
             if(gate>=0){
                 pBot->job[queued].waypoint=gate;pBot->job[queued].priority=798;
                 pBot->branch_waypoint=-1;
@@ -477,13 +472,13 @@ void BotJobThink(bot_t* pBot) {
         BotEngineerThink(pBot);
         if(BufferedJobIndex(pBot,JOB_BUILD_SENTRY)>=0 || BufferedJobIndex(pBot,JOB_GET_AMMO)>=0)return;
     }
-    if(fg::openingEngineer(pBot)){
+    if(vulpine::ai::openingEngineer(pBot)){
         // Discard a stale fallback destination when a new gate becomes
         // available. Never interrupt a build that has already started.
         const int job=BufferedJobIndex(pBot,JOB_BUILD_SENTRY);
-        const int gate=fg::gateSite(pBot);
+        const int gate=vulpine::ai::gateSite(pBot);
         if(job>=0 && gate>=0 && pBot->job[job].phase==0 &&
-           pBot->job[job].waypoint!=gate && fg::route(pBot->current_wp,gate,1)){
+           pBot->job[job].waypoint!=gate && vulpine::ai::route(pBot->current_wp,gate,1)){
             pBot->job[job].waypoint=gate;
             pBot->job[job].priority=798;
             pBot->branch_waypoint=-1;
@@ -552,7 +547,7 @@ void BotJobThink(bot_t* pBot) {
 	}
 
 	// need ammo?
-	if (pBot->ammoStatus != AMMO_UNNEEDED && !fg::engineer(pBot)) {
+	if (pBot->ammoStatus != AMMO_UNNEEDED && !vulpine::ai::engineer(pBot)) {
 		newJob = InitialiseNewJob(pBot, JOB_GET_AMMO);
 		if (newJob != nullptr) {
 			newJob->waypoint = WaypointFindNearestGoal(pBot->current_wp, pBot->current_team, 5000, W_FL_AMMO);
@@ -609,11 +604,11 @@ void BotJobThink(bot_t* pBot) {
 			}
 		}
 	}
-	if (fg::pressure(pBot)) return;
+	if (vulpine::ai::pressure(pBot)) return;
 	// let's pick a job suitable for the bots current class
 	// The requested class can change before the next respawn. A live Heavy
 	// must not draw a shotgun for the class he is going to play next.
-	switch (fg::heavyClass(pBot) ? TFC_CLASS_HWGUY : pBot->bot_class) {
+	switch (vulpine::ai::heavyClass(pBot) ? TFC_CLASS_HWGUY : pBot->bot_class) {
 	case TFC_CLASS_CIVILIAN:
 		break;
 	case TFC_CLASS_SCOUT:
@@ -684,14 +679,14 @@ void BotJobThink(bot_t* pBot) {
 		break;
 	case TFC_CLASS_ENGINEER:
 		BotEngineerThink(pBot);
-		if (fg::engineer(pBot)) return;
+		if (vulpine::ai::engineer(pBot)) return;
 		UTIL_SelectItem(pBot->pEdict, "tf_weapon_supershotgun");
 		break;
 	default:
 		break;
 	}
 
-    if(fg::support(pBot))return;
+    if(vulpine::ai::support(pBot))return;
 	// time to choose a defense or offense related job
 	// is the bot a defender on a known defensable map?
 	if (pBot->mission == ROLE_DEFENDER && WaypointTypeExists(W_FL_TFC_PL_DEFEND | W_FL_TFC_PIPETRAP | W_FL_TFC_SENTRY, pBot->current_team)) {
@@ -704,8 +699,8 @@ void BotJobThink(bot_t* pBot) {
 				return; // no need, guarding already
 
 			// Keep the active cap covered without stacking two Demomen.
-			if (fg::red(pBot) && BufferedJobIndex(pBot, JOB_DEFEND_FLAG) != -1) return;
-			if (fg::red(pBot) ? !fg::capTaken(pBot) : random_long(1, 1000) <= 500) {
+			if (vulpine::ai::red(pBot) && BufferedJobIndex(pBot, JOB_DEFEND_FLAG) != -1) return;
+			if (vulpine::ai::red(pBot) ? !vulpine::ai::capTaken(pBot) : random_long(1, 1000) <= 500) {
 				newJob = InitialiseNewJob(pBot, JOB_PIPETRAP);
 				if (newJob != nullptr && WaypointTypeExists(W_FL_TFC_PIPETRAP, pBot->current_team)) {
 					newJob->waypoint = WaypointFindRandomGoal(pBot->current_wp, pBot->current_team, W_FL_TFC_PIPETRAP);
@@ -780,13 +775,13 @@ void BotJobThink(bot_t* pBot) {
 void BotEngineerThink(bot_t *pBot) {
    // is the bot's sentry gun now in an unavailable map area?
    if (pBot->has_sentry && (!WaypointAvailable(pBot->sentryWaypoint, pBot->current_team) ||
-       (fg5::active(pBot) && fg5::onward() && fg::obsoleteGun(pBot)))) {
+       (vulpine::profiles::active(pBot) && vulpine::profiles::onward() && vulpine::ai::obsoleteGun(pBot)))) {
       FakeClientCommand(pBot->pEdict, "detsentry", nullptr, nullptr);
-      if(!fg::red(pBot) && !fg5::onward()) FakeClientCommand(pBot->pEdict, "detdispenser", nullptr, nullptr);
+      if(!vulpine::ai::red(pBot) && !vulpine::profiles::onward()) FakeClientCommand(pBot->pEdict, "detdispenser", nullptr, nullptr);
    }
 
    // Let the old stage's removal callbacks finish before selecting a new gun.
-   if (fg::retireUnavailablePads(pBot) && bot_can_build_teleporter && fg::attackLink(pBot))return;
+   if (vulpine::ai::retireUnavailablePads(pBot) && bot_can_build_teleporter && vulpine::ai::attackLink(pBot))return;
 
    /* // Sentry gun still alive? This script broken? [APG]RoboCop[CL]
                if(pBot->has_sentry == true
@@ -799,13 +794,13 @@ void BotEngineerThink(bot_t *pBot) {
    */
    job_struct *newJob;
 
-   if (fg::guardGun(pBot)){fg::upkeep(pBot);return;}
-   if (((fg::afterLoss(pBot) || fg::replacePad(pBot)) && BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0) || fg::queuePad(pBot)) return;
-   if (fg::queueDevice(pBot,bot_can_build_teleporter)) return;
-   if (fg::upkeep(pBot)) return;
-   if (fg::fieldBuilder(pBot) && fg::liveGun(pBot))return;
+   if (vulpine::ai::guardGun(pBot)){vulpine::ai::upkeep(pBot);return;}
+   if (((vulpine::ai::afterLoss(pBot) || vulpine::ai::replacePad(pBot)) && BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0) || vulpine::ai::queuePad(pBot)) return;
+   if (vulpine::ai::queueDevice(pBot,bot_can_build_teleporter)) return;
+   if (vulpine::ai::upkeep(pBot)) return;
+   if (vulpine::ai::fieldBuilder(pBot) && vulpine::ai::liveGun(pBot))return;
    // time to build a dispenser?
-   if (!fg::red(pBot) && !(fg5::active(pBot) && fg::liveGun(pBot)) && (!(fg::enabled() || fg::engineer(pBot)) || pBot->has_sentry) && pBot->has_dispenser == false && pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] > DISPENSER_AMMO_THRESHOLD && random_long(1, 1000) < DISPENSER_BUILD_CHANCE) {
+   if (!vulpine::ai::red(pBot) && !(vulpine::profiles::active(pBot) && vulpine::ai::liveGun(pBot)) && (!(vulpine::ai::usesDamLayout() || vulpine::ai::engineer(pBot)) || pBot->has_sentry) && pBot->has_dispenser == false && pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] > DISPENSER_AMMO_THRESHOLD && random_long(1, 1000) < DISPENSER_BUILD_CHANCE) {
       newJob = InitialiseNewJob(pBot, JOB_BUILD_DISPENSER);
       if (newJob != nullptr) {
          newJob->waypoint = BotGetDispenserBuildWaypoint(pBot);
@@ -816,13 +811,13 @@ void BotEngineerThink(bot_t *pBot) {
    }
 
    // time to build a sentry?
-   if (!pBot->has_sentry && fg::metal(pBot)>=fg::sentryBudget(pBot)) {
+   if (!pBot->has_sentry && vulpine::ai::metal(pBot)>=vulpine::ai::sentryBudget(pBot)) {
       newJob = InitialiseNewJob(pBot, JOB_BUILD_SENTRY);
       if (newJob != nullptr) {
-         if (fg::enabled()) {
-            newJob->waypoint = fg::sentry(pBot).id;
-         } else if(fg5::active(pBot)){
-            newJob->waypoint=fg::authored(pBot,W_FL_TFC_SENTRY);
+         if (vulpine::ai::usesDamLayout()) {
+            newJob->waypoint = vulpine::ai::sentry(pBot).id;
+         } else if(vulpine::profiles::active(pBot)){
+            newJob->waypoint=vulpine::ai::authored(pBot,W_FL_TFC_SENTRY);
          } else {
             newJob->waypoint = WaypointFindRandomGoal(pBot->current_wp, pBot->current_team, W_FL_TFC_SENTRY);
             if (newJob->waypoint == -1)
@@ -835,7 +830,7 @@ void BotEngineerThink(bot_t *pBot) {
    }
 
    // repair/upgrade the bot's sentry?
-   if (!fg::enabled() && !fg::engineer(pBot) && pBot->has_sentry == true && !FNullEnt(pBot->sentry_edict)) {
+   if (!vulpine::ai::usesDamLayout() && !vulpine::ai::engineer(pBot) && pBot->has_sentry == true && !FNullEnt(pBot->sentry_edict)) {
 	  char modelName[30];
 	  std::strncpy(modelName, STRING(pBot->sentry_edict->v.model), 30);
 	  modelName[29] = '\0';
@@ -879,7 +874,7 @@ void BotEngineerThink(bot_t *pBot) {
 	// proactively seek ammo/metal when running low, even if the sentry
 	// is fully built and healthy - engineers need metal topped up to
 	// repair under attack or rebuild if destroyed - [APG]RoboCop[CL]
-	if (!fg::enabled() && !fg::engineer(pBot) && pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < 100
+	if (!vulpine::ai::usesDamLayout() && !vulpine::ai::engineer(pBot) && pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < 100
 		&& BufferedJobIndex(pBot, JOB_GET_AMMO) == -1
 		&& BufferedJobIndex(pBot, JOB_PICKUP_ITEM) == -1) {
 	   newJob = InitialiseNewJob(pBot, JOB_GET_AMMO);
@@ -894,7 +889,7 @@ void BotEngineerThink(bot_t *pBot) {
 	}
 
    // Preserve a usable forward exit while replacing a lost entrance.
-   if (bot_can_build_teleporter && fg::attackLink(pBot))return;
+   if (bot_can_build_teleporter && vulpine::ai::attackLink(pBot))return;
    // detonate the bots teleporter exit if it doesn't have an teleporter entrance
    // i.e. build entrances and then build exits, not the other way round
    // this is because each map has a limited number of teleporter waypoints
@@ -903,8 +898,8 @@ void BotEngineerThink(bot_t *pBot) {
       FakeClientCommand(pBot->pEdict, "detexitteleporter", nullptr, nullptr);
    }
 
-   if(fg::enabled() && fg::engineer(pBot) && (!fg::liveGun(pBot) || fg::pairClaimed(pBot)))return;
-   if(fg5::active(pBot) && fg::liveGun(pBot))return;
+   if(vulpine::ai::usesDamLayout() && vulpine::ai::engineer(pBot) && (!vulpine::ai::liveGun(pBot) || vulpine::ai::pairClaimed(pBot)))return;
+   if(vulpine::profiles::active(pBot) && vulpine::ai::liveGun(pBot))return;
    // build a teleporter entrance?
    if (FNullEnt(pBot->tpEntrance) && bot_can_build_teleporter == true && pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] > TELEPORTER_AMMO_THRESHOLD && random_long(1, 1000) < TELEPORTER_BUILD_CHANCE) {
       newJob = InitialiseNewJob(pBot, JOB_BUILD_TELEPORT);

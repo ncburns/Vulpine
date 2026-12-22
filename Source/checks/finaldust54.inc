@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.4, 2026-12-19. Real flat pad, rim, slope and bridge coordinates.
+// Real flat pad, rim, slope and bridge coordinates.
 if(stage==2){
     for(auto where:{Vector(544,768,12),Vector(470,810,12),Vector(611,820,12),Vector(544,850,12),
                     Vector(552,609,12),Vector(544,440,12),Vector(760,761,38),Vector(320,765,38),
@@ -8,10 +8,10 @@ if(stage==2){
         b.f_max_speed=280;b.current_weapon.iId=TF_WEAPON_PL;b.current_weapon.iClip=6;
         b.m_rgAmmo[2]=24;weapon_defs[TF_WEAPON_PL].iAmmo1=2;
         auto& v=b.pEdict->v;v.team=2;v.flags=FL_ONGROUND;
-        watch[0]={};traps[0]={};fg5::carried[0]={};state[0]={};packs[0]={};
+        watch[0]={};traps[0]={};vulpine::profiles::carried[0]={};state[0]={};packs[0]={};
         series=nullptr;pipes=seriesN=0;command.clear();
         edict_t drop{};drop.v.origin=where;drop.v.solid=SOLID_TRIGGER;
-        fg5::remember(&drop,0);check(fg5::defenseItem(&b,&drop),"refresh Dustbowl flag");
+        vulpine::profiles::remember(&drop,0);check(vulpine::profiles::defenseItem(&b,&drop),"refresh Dustbowl flag");
         auto& u=watch[0];auto& p=u.place;auto& r=traps[0];
         bool started=guardOther(&b);
         bool path=p.picked && indexOK(p.via) && route(b.current_wp,p.via,1) && firingWalk(&b,wp(p.via),p.pose);
@@ -35,7 +35,7 @@ if(stage==2){
         check(shot && (r.desired-r.base).Length2D()<.1f,"first confirmed aim at the flag");
         if(shot){
             {
-                const auto beforeItem=fg5::carried[0];const auto beforeRoll=flagRoll(&b);
+                const auto beforeItem=vulpine::profiles::carried[0];const auto beforeRoll=flagRoll(&b);
                 auto before=u;auto was=r;auto snap=b;auto original=v;auto prior=forwardDir;
                 const auto post=p.pose;
                 edict_t volley[6]{};series=volley;seriesN=pipes=0;
@@ -65,7 +65,7 @@ if(stage==2){
                           "hold the trap in cover past the normal sighting timeout");
                 }
                 u=before;r=was;b=snap;v=original;forwardDir=prior;
-                fg5::carried[0]=beforeItem;flagRoll(&b)=beforeRoll;
+                vulpine::profiles::carried[0]=beforeItem;flagRoll(&b)=beforeRoll;
                 series=nullptr;seriesN=pipes=0;
             }
             Vector old=p.pose;
@@ -96,6 +96,6 @@ if(stage==2){
             tick(.5f);check(command.empty() && p.retreat && p.count==4,"save the useful half-set and take cover");
         }
         series=nullptr;seriesN=pipes=0;
-        watch[0]={};traps[0]={};fg5::carried[0]={};
+        watch[0]={};traps[0]={};vulpine::profiles::carried[0]={};
     }
 }

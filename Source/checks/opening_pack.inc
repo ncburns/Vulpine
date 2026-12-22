@@ -4,13 +4,13 @@
 {
     auto oldClock=gateTime::clock;
     const char* title=world.pStringBase;
-    bool flood=enabled();
-    const bool thirdDust=!hatchMap && !flood && phase==2;
+    bool damLayout=usesDamLayout();
+    const bool thirdDust=!hatchMap && !damLayout && phase==2;
     const float savedFrame=gpGlobals->frametime;
     if(thirdDust || hatchMap)gpGlobals->frametime=.04f;
     std::string keys=std::string(title)+char(0);
     const int token=keys.size();
-    keys+=phase==0?"gate_1":phase==1?(flood?"link":"gate_3"):"gate_5";
+    keys+=phase==0?"gate_1":phase==1?(damLayout?"link":"gate_3"):"gate_5";
     edict_t gates[2]{};
     const Vector lo[][2]={
         {{-2224,2304,-464},{-2128,2688,-464}},
@@ -30,10 +30,10 @@
         world.pStringBase=keys.c_str();
         testDoors=gates;exitCount=phase==2?1:2;
         for(int i=0;i<exitCount;i++){
-            gates[i].v.targetname=token;gates[i].v.absmin=lo[phase+3*flood][i];
-            gates[i].v.absmax=hi[phase+3*flood][i];gates[i].v.solid=SOLID_BSP;
+            gates[i].v.targetname=token;gates[i].v.absmin=lo[phase+3*damLayout][i];
+            gates[i].v.absmax=hi[phase+3*damLayout][i];gates[i].v.solid=SOLID_BSP;
             gates[i].v.size=gates[i].v.absmax-gates[i].v.absmin;
-            gates[i].v.speed=flood?(phase?389.f:383.f):(!phase && i?300.f:150.f);
+            gates[i].v.speed=damLayout?(phase?389.f:383.f):(!phase && i?300.f:150.f);
         }
     }else toggles[phase].v.solid=SOLID_BSP;
     gateTime::beginMap(title);
@@ -46,7 +46,7 @@
     }else gateTime::think(phase==0?"gate_1_mm":phase==1?"cap1":"cap2",100);
     auto& order=packs[0];order=Pack{};
     auto& run=state[0];run=Move{};run.team=b.current_team;run.player=b.pEdict;run.last=b.f_think_time;
-    run.spawn=b.last_spawn_time;run.stage=flood?phase:-1;
+    run.spawn=b.last_spawn_time;run.stage=damLayout?phase:-1;
     float remaining=gateTime::clock.opening-b.f_think_time;
     breachRequests[0]={};
 #include "gate_dispatch.inc"
@@ -62,7 +62,7 @@
     auto mid=(geometry.absmin+geometry.absmax)*.5f;
     auto half=(geometry.absmax-geometry.absmin)*.5f;
     float setback=DotProduct(order.point-mid,order.outward)-std::fabs(DotProduct(half,order.outward));
-    const bool secondDust=!hatchMap && !flood && phase==1;
+    const bool secondDust=!hatchMap && !damLayout && phase==1;
     check(order.outward.z<0 ? setback>80.f : std::fabs(setback-40.f)<.1f,
           "leave 24 units behind the standing hull at a clear door, or stay below the drop hatch");
     Vector entrance,up;
@@ -77,7 +77,7 @@
     geometry.velocity.z=0;
     auto stock=order;
 #include "gate_passage.inc"
-    if(flood && phase==1){
+    if(damLayout && phase==1){
 #include "turbines_run.inc"
     }
     if(!hatchMap){
@@ -90,7 +90,7 @@
         check(planOpening(&b,fastServer,activeDoor) && fastServer.travel>=stock.travel-.01f,
               "high server speed does not delay departure for the gate");
         const auto startTime=gateSetAt(stock.opening,stock.gateDelay);
-        lives[0].key=fg5::map.serial;lives[0].graph=fgGraph;lives[0].cls=TFC_CLASS_DEMOMAN;
+        lives[0].key=vulpine::profiles::map.serial;lives[0].graph=vulpineGraphRevision;lives[0].cls=TFC_CLASS_DEMOMAN;
         for(float late:{.8f,1.5f}){
             // Simulate the last few player commands from the original
             // walk-away report. Facing still lags after the feet stop.
@@ -100,7 +100,7 @@
             dv.v_angle.y=std::atan2(-order.outward.y,-order.outward.x)*57.29578f;
             check(gateFloor(&b,order.point+order.outward*14.f,dv.origin),"late stance on dry ground");
             dv.velocity=order.outward*(-45.f);
-            auto process=[&](){return escapeDue(&b) || (flood?drive(&b):universal(&b));};
+            auto process=[&](){return escapeDue(&b) || (damLayout?drive(&b):universal(&b));};
             check(process() && !run.held && settingAtGate(&b),"brake without abandoning the door");
             dv.velocity=Vector(0,0,0);b.f_think_time+=.04f;
             check(process() && !run.held && !b.f_move_speed && !b.f_side_speed,
@@ -187,7 +187,7 @@
               geometry.absmin.y-refused.point.y>=56.f,
               "a refused set gets more room on the same ramp");
     }
-    if(!hatchMap && !phase && flood){
+    if(!hatchMap && !phase && damLayout){
         auto teammate=packs[1];auto teammateState=state[1];bool wasUsed=bots[1].is_used;
         packs[1]=order;state[1]=run;bots[1].is_used=true;
         Pack alternate{};
@@ -240,7 +240,7 @@
     }
     const float lag=order.outward.z<0?std::sqrt(2.f*(geometry.absmax.z+36-order.point.z)/800.f)+.04f:
         secondDust?1.74f:thirdDust?.84f:
-        flood && phase==1?460.f/389.f+.62f:flood && phase==2?.95f:.75f;
+        damLayout && phase==1?460.f/389.f+.62f:damLayout && phase==2?.95f:.75f;
     for(int tick=0;tick<100 && !run.held;tick++){
         run.last=b.f_think_time;
         if(!packRun(&b,run))break;

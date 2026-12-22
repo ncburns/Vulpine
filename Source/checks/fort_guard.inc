@@ -2,19 +2,19 @@
 // Use the original 2fort graph, with synthetic flat flag room collision,
 // straight box sightlines, and simulated player/pipe entities.
 static void fortDefenseChecks(){
-    using namespace fg;
+    using namespace vulpine::ai;
     const bool oldFlat=flat,oldWalk=canWalk,oldShut=shut;
     int clientsBefore=world.maxClients;
     auto oldOther=other;auto oldFlag=flag;
     flat=canWalk=true;shut=hole=shutHull=botdontshoot=false;hit=nullptr;
     gunEnt=boxGun=pipeEnt=series=nullptr;seriesN=pipes=world.maxClients=0;
-    const float offset=36.125f-wp(fg5::map.defend(0)).z;
+    const float offset=36.125f-wp(vulpine::profiles::map.defend(0)).z;
     for(int i=0;i<num_waypoints;i++)waypoints[i].origin.z+=offset;
     for(int tm:{0,1}){
-        int home=fg5::map.defend(tm),stand=-1;
+        int home=vulpine::profiles::map.defend(tm),stand=-1;
         for(int i=0;i<num_waypoints;i++){
             auto d=wp(i)-wp(home);
-            if(fg5::usable(i,tm) && d.Length2D()>=185 && d.Length2D()<455 &&
+            if(vulpine::profiles::usable(i,tm) && d.Length2D()>=185 && d.Length2D()<455 &&
                std::fabs(d.z)<8 && normal(i)){stand=i;break;}
         }
         check(stand>=0,"2fort defender near own pedestal");
@@ -25,8 +25,8 @@ static void fortDefenseChecks(){
         b.branch_waypoint=b.goto_wp=-1;lives[0]={};syncLevel(&b);
         traps[0]={};watch[0]={};pipeTeamHold[0]=-1;state[0]={};
         flag={};flag.v.origin=wp(home)-Vector(0,0,26);
-        fg5::remember(&flag,1-tm);
-        check(fg5::defenseItem(&b,&flag),"2fort home flag confirmed");
+        vulpine::profiles::remember(&flag,1-tm);
+        check(vulpine::profiles::defenseItem(&b,&flag),"2fort home flag confirmed");
         edict_t laid[8]{};series=laid;seriesN=pipes=8;
         for(int k=0;k<8;k++){
             float a=.78539816f*k;
@@ -55,7 +55,7 @@ static void fortDefenseChecks(){
         v.origin=Vector(wp(home).x>0?100.f:330.f,wp(home).y,18);v.view_ofs.z=12;
         v.flags|=FL_DUCKING;
         check(!clear(v.origin+v.view_ofs,other.v.origin),"observer behind solid screen");
-        flag.v.owner=&other;fg5::remember(&flag,1-tm);
+        flag.v.owner=&other;vulpine::profiles::remember(&flag,1-tm);
         r.nextScan=b.f_think_time+.045f;
         check(trapCheck(&b) && command.empty(),"2fort hidden pickup cannot bypass sight");
         check(!stopFlagTheft(&b),"no shooting through cover");
@@ -72,7 +72,7 @@ static void fortDefenseChecks(){
         check(stopFlagTheft(&b) && b.enemy.ptr==&other && (v.button&IN_ATTACK),
               "2fort fire on the revealed Spy");
         flag.v.owner=nullptr;check(!stopFlagTheft(&b),"drop ends pursuit");
-        world.maxClients=0;fg5::carried[1-tm]={};watch[0]={};traps[0]={};b.is_used=false;
+        world.maxClients=0;vulpine::profiles::carried[1-tm]={};watch[0]={};traps[0]={};b.is_used=false;
     }
     for(int i=0;i<num_waypoints;i++)waypoints[i].origin.z-=offset;
     other=oldOther;flag=oldFlag;flat=oldFlat;canWalk=oldWalk;shut=oldShut;

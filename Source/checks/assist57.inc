@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.7. Sweep real clear lanes, with synthetic Soldier speeds and
+// Sweep real clear lanes, with synthetic Soldier speeds and
 // simple frame integration. The launch impulse is never simulated.
 {
     const auto baseline=boostTeam;

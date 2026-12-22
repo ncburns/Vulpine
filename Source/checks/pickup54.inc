@@ -1,6 +1,6 @@
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.4 Universal, 2026-12-19. Simulate sensing the touch and fuse clock.
+// Simulate sensing the touch and fuse clock.
 {
     edict_t parcel{};
     parcel.serialnumber=39;parcel.v.impulse=stage+300;parcel.v.solid=SOLID_TRIGGER;
@@ -11,23 +11,23 @@
     b.disguise_state=DISGUISE_COMPLETE;b.grenades[PrimaryGrenade]=1;
     b.jobType[0]=JOB_PICKUP_FLAG;auto& j=b.job[0];
     j.object=&parcel;j.f_bufferedTime=b.f_think_time;
-    spy={};spy.team=0;spy.stage=stage;spy.player=b.pEdict;spy.goal=enabled()?-1:cap;
+    spy={};spy.team=0;spy.stage=stage;spy.player=b.pEdict;spy.goal=usesDamLayout()?-1:cap;
     canWalk=true;command.clear();
     int take=-1;
     for(int i=0;i<num_waypoints && take<0;++i){
-        if(!fg5::usable(i,0) || !route(home,i,0) || !route(i,cap,0))continue;
+        if(!vulpine::profiles::usable(i,0) || !route(home,i,0) || !route(i,cap,0))continue;
         auto dist=(wp(i)-wp(cap)).Length2D();
         if(dist<245 || dist>717 || !floorAt(&b,wp(i)))continue;
         j.origin=parcel.v.origin=wp(i)-Vector(0,0,24);j.waypoint=i;
-        if(!enabled())fg5::remember(&parcel,0);
+        if(!usesDamLayout())vulpine::profiles::remember(&parcel,0);
         for(int k=0;k<num_waypoints;++k){
-            if(!fg5::usable(k,0) || (wp(i)-wp(k)).Length2D()<150 || (wp(i)-wp(k)).Length()>530 ||
+            if(!vulpine::profiles::usable(k,0) || (wp(i)-wp(k)).Length2D()<150 || (wp(i)-wp(k)).Length()>530 ||
                !floorAt(&b,wp(k)) || !route(home,k,0))continue;
             sv.origin=wp(k);b.current_wp=k;
             if(spyRunway(&b,spy)){take=i;break;}
         }
     }
-    std::cout<<"Spy handoff "<<(enabled()?"B3 ":"Dust ")<<stage+1<<" via "<<b.current_wp<<" pickup "<<take<<std::endl;
+    std::cout<<"Spy handoff "<<(usesDamLayout()?"B3 ":"Dust ")<<stage+1<<" via "<<b.current_wp<<" pickup "<<take<<std::endl;
     check(take>=0 && command=="+gren1" && spy.mode==SpyPickupJump && spy.held==1,"prime on a valid disguised pickup run");
     float primed=spy.prime;
     command.clear();b.f_think_time+=.4f;parcel.v.owner=&other;
@@ -44,7 +44,7 @@
           "same fuse after touch, jump while holding");
     sv.flags=0;b.f_think_time=primed+4.13f;sv.velocity=Vector(230,0,175);
     jumpRun(&b,spy);check(command=="-gren1" && !spy.held,"release original grenade key after jump");
-    spy={};fg5::carried[0]={};command.clear();
+    spy={};vulpine::profiles::carried[0]={};command.clear();
 }
 {
     reset(0,TFC_CLASS_HWGUY,home);
@@ -65,7 +65,7 @@
     b.current_weapon.iId=TF_WEAPON_SNIPERRIFLE;b.currentJob=0;b.jobType[0]=JOB_SNIPE;b.job[0].phase=3;
     bool changed=false;
     for(int i=0;i<num_waypoints && !changed;++i){
-        if(!(waypoints[i].flags&W_FL_SNIPER) || !fg5::usable(i,1))continue;
+        if(!(waypoints[i].flags&W_FL_SNIPER) || !vulpine::profiles::usable(i,1))continue;
         rv.origin=wp(i);b.current_wp=b.job[0].waypoint=i;
         approaches[0]={};Vector first;
         if(!redLane(&b,first))continue;

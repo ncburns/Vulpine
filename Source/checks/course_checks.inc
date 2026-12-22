@@ -28,7 +28,7 @@ static void course(const char *file,const char *label,int count,bool paired){
                 item.v.origin=waypoints[job.flag].origin;
                 item.v.solid=SOLID_TRIGGER;item.v.impulse=301+i;
                 pickupInfo::read(&item,"item_tfgoal","goal_no",std::to_string(id).c_str());
-                auto scan=[&](){fg5::HandoffScan s;s.observe(&item,t);s.finish();};
+                auto scan=[&](){vulpine::profiles::HandoffScan s;s.observe(&item,t);s.finish();};
                 scan();
                 // Knockback and crossing unrelated points cannot advance the course.
                 item.v.origin=waypoints[generated.objectives.back().cap].origin;
@@ -43,9 +43,9 @@ static void course(const char *file,const char *label,int count,bool paired){
                 }
                 assert(advanced);
             }
-            assert(currentPhase==i && VulpineAttacker()==t && fg5::available());
-            assert(fg5::map.destination(t)==job.cap && fg5::map.home[t]==job.flag &&
-                   fg5::map.defend(1-t)==job.cap);
+            assert(currentPhase==i && VulpineAttacker()==t && vulpine::profiles::available());
+            assert(vulpine::profiles::map.destination(t)==job.cap && vulpine::profiles::map.home[t]==job.flag &&
+                   vulpine::profiles::map.defend(1-t)==job.cap);
             route(job.flag,job.cap,t);
             int fromSpawn=0;
             for(auto s:generated.starts)if(s.team==job.team && s.group==job.group &&
@@ -55,11 +55,11 @@ static void course(const char *file,const char *label,int count,bool paired){
                 const auto& leg=sequence[i];
                 const auto& sig=t?leg.otherSignal:leg.signal;
                 VulpineScored(sig.c_str());VulpineScored(sig.c_str());
-                if(i+1<count)assert(currentPhase==i+1 && fg5::available() &&
-                    fg5::map.defend(1-t)==generated.objectives[i+1].cap);
+                if(i+1<count)assert(currentPhase==i+1 && vulpine::profiles::available() &&
+                    vulpine::profiles::map.defend(1-t)==generated.objectives[i+1].cap);
             }
         }
-        pickupInfo::used=0;fg5::waiting={};fg5::carried[0]=fg5::carried[1]={};
+        pickupInfo::used=0;vulpine::profiles::waiting={};vulpine::profiles::carried[0]=vulpine::profiles::carried[1]={};
     }
     std::cout<<label<<" cached and fresh routes passed."<<std::endl;
 }

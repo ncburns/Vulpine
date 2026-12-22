@@ -1,4 +1,4 @@
-// FG5.3. Original Dustbowl scripts, real next hops, no invented edges.
+// Original Dustbowl scripts, real next hops, no invented edges.
 {
     previousRun[0]={};
     int count=0,changes=0;

@@ -1,6 +1,6 @@
-// Modified for FoXBot FG5.8 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.7. Test movement commands with injected velocities and map traces.
+// Test movement commands with injected velocities and map traces.
 {
     const int approach=std::array<int,3>{114,245,514}[stage];
     setup(TFC_CLASS_SOLDIER,stage,0);
@@ -49,11 +49,11 @@
     places[0]={};traps[0]={};
     if(stage==2){
         const auto base=world.pStringBase;
-        world.pStringBase="floodgate_b3\0building_sentrygun";
+        world.pStringBase=VULPINE_DAM_MAP "\0building_sentrygun";
         setup(TFC_CLASS_SNIPER,477,0);v.view_ofs.z=28;
         weapon_defs[TF_WEAPON_SNIPERRIFLE].iAmmo1=0;b.m_rgAmmo[0]=24;
         b.current_weapon.iId=TF_WEAPON_SNIPERRIFLE;
-        edict_t turret{};turret.v.team=2;turret.v.classname=13;turret.v.health=180;
+        edict_t turret{};turret.v.team=2;turret.v.classname=damEntityOffset;turret.v.health=180;
         hit=nullptr;gunEnt=&turret;
         bool found=false;
         for(int at:{477,475,514,510,513,515,828,841,856,859}){

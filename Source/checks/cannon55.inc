@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.5 2026-12-19. Feed weapon data through FoXBot's real message parsers.
+// Feed weapon data through FoXBot's real message parsers.
 // Movement, sightings, time and the server's CurWeapon reply are fixtures.
 void UTIL_MakeVectors(const Vector&){gpGlobals->v_forward=forwardDir;}
 float random_float(float a,float h){return (a+h)*.5f;}
@@ -8,7 +8,7 @@ void BotNavigateWaypointless(bot_t*){}
 bool BotCanSeeOrigin(const bot_t*,const Vector&){return !shut;}
 
 static void cannonChecks(){
-    using namespace fg;
+    using namespace vulpine::ai;
     constexpr int ac=TF_WEAPON_AC,ssg=TF_WEAPON_SUPERSHOTGUN,sg=TF_WEAPON_SHOTGUN;
     const auto savedAC=weapon_defs[ac],savedSSG=weapon_defs[ssg],savedSG=weapon_defs[sg];
     const auto savedOther=other;

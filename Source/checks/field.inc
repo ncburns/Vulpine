@@ -1,12 +1,9 @@
-// Modified for FoXBot FG5.8 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Synthetic two-team practice lane with a level floor. Gameplay inputs
 // are injected, while the profile, route and action functions are real.
 static void fieldChecks(){
-    using namespace fg;
+    using namespace vulpine::ai;
     const char names[]="lane5\0building_dispenser\0building_teleporter\0models/sentry3.mdl";
     world.pStringBase=names;world.mapname=0;max_teams=2;world.maxClients=0;
     mask(255);RoleStatus[0]=RoleStatus[1]=50;offsetSeed=0;
@@ -41,7 +38,7 @@ static void fieldChecks(){
     paths[22]->index[1]=23;paths[23]->index[1]=22;
     waypoints[5].flags=W_FL_AMMO;
     WaypointRouteInit();
-    check(fg5::available() && fg5::map.kind==fg5::Capture,"practice lane configured");
+    check(vulpine::profiles::available() && vulpine::profiles::map.kind==vulpine::profiles::Capture,"practice lane configured");
     auto& b=bots[0];auto& v=people[0].v;auto& m=state[0];
     auto setup=[&](int cls,int at,int tm){
         reset(0,cls,at);b.current_team=tm;v.team=tm+1;v.flags=FL_ONGROUND;
@@ -224,13 +221,13 @@ static void fieldChecks(){
         }
         setup(TFC_CLASS_DEMOMAN,tm?1:12,tm);
         b.current_weapon.iId=TF_WEAPON_PL;b.current_weapon.iClip=6;
-        int home=fg5::map.defend(tm);v.origin=wp(home);
+        int home=vulpine::profiles::map.defend(tm);v.origin=wp(home);
         check(universal(&b) && watch[0].live && !watch[0].flag &&
               (watch[0].place.pose-v.origin).Length2D()>=minimumSetback && !(v.button&IN_ATTACK),"offset from own CTF pedestal");
         int defendingSide=tm?6:7;
         flag=edict_t{};flag.v.origin=wp(defendingSide)-Vector(0,0,26);v.origin=wp(defendingSide);b.current_wp=defendingSide;
         check(ownHalf(tm,flag.v.origin) && !ownHalf(1-tm,flag.v.origin),"CTF uses the correct half of the lane");
-        fg5::remember(&flag,1-tm);check(fg5::defenseItem(&b,&flag),"associate drop with observed carrier");
+        vulpine::profiles::remember(&flag,1-tm);check(vulpine::profiles::defenseItem(&b,&flag),"associate drop with observed carrier");
         b.f_think_time+=.12f;
         check(universal(&b) && watch[0].flag==&flag &&
             (watch[0].place.pose-flag.v.origin).Length2D()>=flagMinimum && !(v.button&IN_ATTACK),"step away from moving drop");
@@ -256,8 +253,8 @@ static void fieldChecks(){
         b.f_think_time+=.1f;universal(&b);
         check((v.button&IN_ATTACK) && (v.button&IN_DUCK),"crouched shot from new position");
         flag.v.owner=&other;
-        check(!fg5::defenseItem(&b,&flag) && !universal(&b),"stop trapping after pickup");
-        flag.v.owner=nullptr;flag.v.origin=wp(fg5::map.home[tm])-Vector(0,0,26);b.f_think_time+=.15f;
+        check(!vulpine::profiles::defenseItem(&b,&flag) && !universal(&b),"stop trapping after pickup");
+        flag.v.owner=nullptr;flag.v.origin=wp(vulpine::profiles::map.home[tm])-Vector(0,0,26);b.f_think_time+=.15f;
         check(!guardOther(&b) && !watch[0].live,"no CTF trap beyond midfield");
         flag.v.origin=wp(defendingSide)-Vector(0,0,26);b.f_think_time+=.15f;
         check(guardOther(&b) && watch[0].flag==&flag,"resume defense on return to own half");
@@ -298,9 +295,9 @@ static void fieldChecks(){
     shut=false;other.v.origin.x=obstacle.v.origin.x=v.origin.x-60;
     check(universal(&b) && !(v.button&IN_ATTACK) && b.goto_wp==15,"do not turn back for enemies");
     secondEnemy=nullptr;world.maxClients=0;
-    waypoints[17].flags=0;waypoints[16].flags=0;waypoints[15].flags=0;++fgGraph;
-    check(!fg5::available() && !universal(&b),"missing goals fall back to original bot");
-    // Class weapon choice also applies on a map without any FG profile.
+    waypoints[17].flags=0;waypoints[16].flags=0;waypoints[15].flags=0;++vulpineGraphRevision;
+    check(!vulpine::profiles::available() && !universal(&b),"missing goals fall back to original bot");
+    // Class weapon choice also applies on a map without a Vulpine profile.
     for(int tm:{0,1}){
         reset(0,TFC_CLASS_HWGUY,0);b.current_team=tm;
         auto old=weapon_defs[TF_WEAPON_AC];auto& player=b.pEdict->v;

@@ -1,8 +1,4 @@
 // Modified for Vulpine 1.0.1, 2026-12-20. Automatic navigation for maps without waypoint files.
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.3 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for Floodgate FG2 on 2026-12-19. See the accompanying change notes.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -46,8 +42,8 @@
 #include <optional>
 
 #include "bot_weapons.h"
-// Floodgate behavior experiment, 2026-12-18
-#include "floodgate_guard.h"
+// Vulpine bot tactics, 2026-12-18
+#include "vulpine_tactics.h"
 #include "bot_visibility.h"
 
 extern bot_weapon_t weapon_defs[MAX_WEAPONS];
@@ -481,8 +477,8 @@ bool BotNavigateWaypoints(bot_t* pBot, bool navByStrafe) {
 	{
 		pBot->f_shortcutCheckTime = pBot->f_think_time + 1.0f;
 
-		if (BotFindTeleportShortCut(pBot) == false && pBot->bot_skill < 4 && !fg::enabled() && !fg5::runner(pBot) &&
-            !(fg5::active(pBot) && fg5::map.kind==fg5::Assault && fg5::map.attacker==0 && !pBot->current_team)) {
+		if (BotFindTeleportShortCut(pBot) == false && pBot->bot_skill < 4 && !vulpine::ai::usesDamLayout() && !vulpine::profiles::runner(pBot) &&
+            !(vulpine::profiles::active(pBot) && vulpine::profiles::map.kind==vulpine::profiles::Assault && vulpine::profiles::map.attacker==0 && !pBot->current_team)) {
 			if (pBot->pEdict->v.playerclass == TFC_CLASS_MEDIC || pBot->pEdict->v.playerclass == TFC_CLASS_SCOUT)
 				BotCheckForConcJump(pBot);
 			else if (pBot->pEdict->v.playerclass == TFC_CLASS_SOLDIER)
@@ -491,7 +487,7 @@ bool BotNavigateWaypoints(bot_t* pBot, bool navByStrafe) {
 	}
 
 	// try to navigate by strafing if the bot has an enemy
-	if (pBot->enemy.ptr != nullptr && !fg::tending(pBot) && !fg::gateRun(pBot) && !fg::spyFinish(pBot) && !fg5::runner(pBot) && !(fg::enabled() && pBot->current_team==0 && pBot->bot_has_flag))
+	if (pBot->enemy.ptr != nullptr && !vulpine::ai::tending(pBot) && !vulpine::ai::gateRun(pBot) && !vulpine::ai::spyFinish(pBot) && !vulpine::profiles::runner(pBot) && !(vulpine::ai::usesDamLayout() && pBot->current_team==0 && pBot->bot_has_flag))
         navByStrafe = true;
 
 	bool botIsSniping = false;
@@ -501,15 +497,15 @@ bool BotNavigateWaypoints(bot_t* pBot, bool navByStrafe) {
 
     // Evaluate progress along the outgoing route before testing a missed
     // waypoint for a stall or steering back toward its touch radius.
-    if(!fg::indexOK(pBot->current_wp)){
+    if(!vulpine::ai::indexOK(pBot->current_wp)){
         pBot->current_wp=-1;
         return BotUpdateRoute(pBot);
     }
     if(!botIsSniping){
         const int before=pBot->current_wp;
-        fg::flowRoute(pBot);
+        vulpine::ai::flowRoute(pBot);
         if(before!=pBot->current_wp && pBot->f_side_route_time<=pBot->f_think_time &&
-           fg5::active(pBot) && pBot->current_wp!=pBot->goto_wp)
+           vulpine::profiles::active(pBot) && pBot->current_wp!=pBot->goto_wp)
             BotFindSideRoute(pBot);
     }
     if(pBot->routeFailureTally>1){
@@ -853,11 +849,11 @@ bool BotHeadTowardWaypoint(bot_t* pBot, bool& r_navByStrafe) {
     // Generated flag markers are team-only leaves at the coordinates of
     // a shared travel node. Start a carrier on that node so the first
     // steering command has an actual direction, even on a same-tick pickup.
-    if(VulpineAutomatic() && VulpineRelayStage()>=0 && fg5::runner(pBot) &&
-       pBot->current_wp==fg5::map.home[pBot->current_team] && fg::indexOK(pBot->current_wp) &&
-       pBot->goto_wp==fg5::map.destination(pBot->current_team)){
+    if(VulpineAutomatic() && VulpineRelayStage()>=0 && vulpine::profiles::runner(pBot) &&
+       pBot->current_wp==vulpine::profiles::map.home[pBot->current_team] && vulpine::ai::indexOK(pBot->current_wp) &&
+       pBot->goto_wp==vulpine::profiles::map.destination(pBot->current_team)){
         const int node=WaypointRouteFromTo(pBot->current_wp,pBot->goto_wp,pBot->current_team);
-        if(fg5::usable(node,pBot->current_team) &&
+        if(vulpine::profiles::usable(node,pBot->current_team) &&
            (waypoints[node].origin-waypoints[pBot->current_wp].origin).Length()<1)
             pBot->current_wp=node;
     }
@@ -876,14 +872,14 @@ bool BotHeadTowardWaypoint(bot_t* pBot, bool& r_navByStrafe) {
 		// if the bot is not navigating by strafing or is approaching
 		// a jump waypoint then face towards the current waypoint
 		if (r_navByStrafe == false || waypoints[pBot->current_wp].flags & W_FL_JUMP) {
-			const Vector v_direction = fg::walkingAim(pBot) - pBot->pEdict->v.origin;
+			const Vector v_direction = vulpine::ai::walkingAim(pBot) - pBot->pEdict->v.origin;
 			const Vector bot_angles = UTIL_VecToAngles(v_direction);
 
 			pBot->idle_angle = bot_angles.y;
 
 			// allow bots to approach non-goal waypoints imprecisely
-			if (pBot->current_wp != pBot->goto_wp && !fg::closeBuild(pBot) &&
-                fg::walks[pBot-bots].last!=pBot->f_think_time)
+			if (pBot->current_wp != pBot->goto_wp && !vulpine::ai::closeBuild(pBot) &&
+                vulpine::ai::walks[pBot-bots].last!=pBot->f_think_time)
 				pBot->idle_angle += pBot->f_waypoint_drift;
 
 			pBot->pEdict->v.ideal_yaw = pBot->idle_angle;
@@ -896,7 +892,7 @@ bool BotHeadTowardWaypoint(bot_t* pBot, bool& r_navByStrafe) {
 			// from the bots view angle
 
 			// get the angle towards the bots current waypoint
-			const Vector offset = fg::walkingAim(pBot) - pBot->pEdict->v.origin;
+			const Vector offset = vulpine::ai::walkingAim(pBot) - pBot->pEdict->v.origin;
 			Vector vang = UTIL_VecToAngles(offset);
 			vang.y -= pBot->pEdict->v.v_angle.y;
 			vang.y = 360.0f - vang.y;
@@ -963,8 +959,8 @@ bool BotHeadTowardWaypoint(bot_t* pBot, bool& r_navByStrafe) {
     const int previous=pBot->current_wp;
     if(!BotUpdateRoute(pBot))return false;
     // Never spend a tick turning back to the marker we just retired.
-    if(previous!=pBot->current_wp && !r_navByStrafe && fg::indexOK(pBot->current_wp) &&
-       (!fg::indexOK(previous) || !(waypoints[previous].flags&fg::exactTravel)) &&
+    if(previous!=pBot->current_wp && !r_navByStrafe && vulpine::ai::indexOK(pBot->current_wp) &&
+       (!vulpine::ai::indexOK(previous) || !(waypoints[previous].flags&vulpine::ai::exactTravel)) &&
        !pBot->pEdict->v.waterlevel &&
        pBot->pEdict->v.movetype!=MOVETYPE_FLY &&
        !(waypoints[pBot->current_wp].flags&(W_FL_LADDER|W_FL_LIFT|W_FL_JUMP|W_FL_TFC_JUMP))){
@@ -1051,13 +1047,13 @@ static bool BotUpdateRoute(bot_t* pBot) {
 	else if (waypoints[new_current_wp].flags & W_FL_WALK)
 		needed_distance = 20.0f;
 
-	if(VulpineAutomatic() && fg::turnRequest(pBot,nextWP,needed_distance))return true;
+	if(VulpineAutomatic() && vulpine::ai::turnRequest(pBot,nextWP,needed_distance))return true;
     bool waypointTouched = false;
 
 	// if the bot's near enough to it's current waypoint, and it hasn't
 	// reached it's destination then pick the next waypoint on the route
 	if (new_current_wp != pBot->goto_wp && heightCheck &&
-        (dist < needed_distance || (needed_distance==50.f && dist<108.f && !fg::closeBuild(pBot) && fg::throughMarker(pBot,nextWP)))) {
+        (dist < needed_distance || (needed_distance==50.f && dist<108.f && !vulpine::ai::closeBuild(pBot) && vulpine::ai::throughMarker(pBot,nextWP)))) {
 		waypointTouched = true;
 	}
 	// this check can solve waypoint circling problems
@@ -1641,7 +1637,7 @@ int BotGetTeleporterBuildWaypoint(const bot_t* pBot, const bool buildEntrance) {
 			otherEndWP = pBot->tpEntranceWP;
 	}
 
-	if(fg5::active(pBot))return fg::authored(pBot,neededFlags,otherEndWP);
+	if(vulpine::profiles::active(pBot))return vulpine::ai::authored(pBot,neededFlags,otherEndWP);
 	// start the search
 	for (int index = 0; index < num_waypoints; index++) {
 		// skip any deleted or aiming waypoints
@@ -1685,8 +1681,8 @@ int BotGetTeleporterBuildWaypoint(const bot_t* pBot, const bool buildEntrance) {
 // This function allows bots to pick a new goal waypoint that will lead
 // them along a branching route from their current route.
 void BotFindSideRoute(bot_t* pBot) {
-    if(fg::buildTrip(pBot))return;
-	if (fg::gateRun(pBot) || (fg::tending(pBot) && (fg::enabled() || fg::urgentRepair(pBot) || fg::upgrading(pBot))) || fg::carrier(pBot) || fg::spyFinish(pBot) || fg5::runner(pBot) || (fg::enabled() && pBot->current_team==0 && pBot->bot_has_flag)) return;
+    if(vulpine::ai::buildTrip(pBot))return;
+	if (vulpine::ai::gateRun(pBot) || (vulpine::ai::tending(pBot) && (vulpine::ai::usesDamLayout() || vulpine::ai::urgentRepair(pBot) || vulpine::ai::upgrading(pBot))) || vulpine::ai::carrier(pBot) || vulpine::ai::spyFinish(pBot) || vulpine::profiles::runner(pBot) || (vulpine::ai::usesDamLayout() && pBot->current_team==0 && pBot->bot_has_flag)) return;
 	// don't allow branching if the bot is already branching,
 	// because the bot will take longer and longer to arrive
 	if (pBot->branch_waypoint != -1)
@@ -1698,8 +1694,8 @@ void BotFindSideRoute(bot_t* pBot) {
     // Original waypoints can have just two outgoing paths at a fork.
     // Take at most one short, active branch per ordinary trip. Special
     // roles with a timed objective or a carrier plan keep their own route.
-    if(fg5::active(pBot)){
-        fg::freeBranch(pBot);
+    if(vulpine::profiles::active(pBot)){
+        vulpine::ai::freeBranch(pBot);
         return;
     }
 
@@ -2311,7 +2307,7 @@ int BotFindSuicideGoal(const bot_t* pBot) {
 // BotFindFlagGoal - This function looks for a flag goal waypoint.
 // Returns the waypoint found if successful, -1 otherwise.
 int BotFindFlagGoal(const bot_t* pBot) {
-    if(fg5::runner(pBot) && fg5::handoffs())return fg5::map.destination(pBot->current_team);
+    if(vulpine::profiles::runner(pBot) && vulpine::profiles::handoffs())return vulpine::profiles::map.destination(pBot->current_team);
 	int goalWP = WaypointFindRandomGoal(pBot->current_wp, pBot->current_team, W_FL_TFC_FLAG_GOAL);
 
 	if (goalWP == -1)
@@ -2323,7 +2319,7 @@ int BotFindFlagGoal(const bot_t* pBot) {
 // BotGoForSniperSpot - This function sends a bot after a sniper spot.
 // Returns the waypoint found.
 int BotGoForSniperSpot(const bot_t* pBot) {
-    if(fg5::active(pBot) && fg5::onward())return fg::relayPerch(pBot);
+    if(vulpine::profiles::active(pBot) && vulpine::profiles::onward())return vulpine::ai::relayPerch(pBot);
     if(VulpineAutomatic()) {
         int best=-1,score=INT_MAX;
         for(int i=0;i<num_waypoints;i++){
@@ -2558,7 +2554,7 @@ static void BotCheckForRocketJump(bot_t* pBot) {
 	//	UTIL_HostSay(pBot->pEdict, 0, "RJ waypoint seen");
 
 	// set up a job to handle the jump
-	if (!fg::rocketAllowed(pBot, *closestRJ)) return;
+	if (!vulpine::ai::rocketAllowed(pBot, *closestRJ)) return;
 	job_struct* newJob = InitialiseNewJob(pBot, JOB_ROCKET_JUMP);
 	if (newJob != nullptr) {
 		newJob->waypoint = *closestRJ;

@@ -1,8 +1,4 @@
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.3 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.2 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -47,8 +43,8 @@
 #include "bot_job_assessors.h"
 #include "bot_job_think.h"
 #include "bot_weapons.h"
-// Floodgate behavior experiment, 2026-12-18
-#include "floodgate_guard.h"
+// Vulpine bot tactics, 2026-12-18
+#include "vulpine_tactics.h"
 #include "bot_visibility.h"
 
 extern bot_t bots[32];
@@ -154,10 +150,10 @@ int assess_JobPickUpItem(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_PICKUP_FLAG job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobPickUpFlag(const bot_t* pBot, const job_struct& r_job) {
-    if(fg::leaveHomeFlag(pBot,r_job.object))return PRIORITY_NONE;
-    if(fg5::active(pBot) && fg5::handoffs() && r_job.object &&
+    if(vulpine::ai::leaveHomeFlag(pBot,r_job.object))return PRIORITY_NONE;
+    if(vulpine::profiles::active(pBot) && vulpine::profiles::handoffs() && r_job.object &&
        (r_job.object->free || (r_job.object->v.effects&EF_NODRAW) ||
-        (fg5::waiting.dropped() && fg5::waiting.e!=r_job.object)))return PRIORITY_NONE;
+        (vulpine::profiles::waiting.dropped() && vulpine::profiles::waiting.e!=r_job.object)))return PRIORITY_NONE;
 	// recommend the job be removed if it is invalid
 	if (pBot->bot_has_flag == true || FNullEnt(r_job.object) || r_job.object->v.owner != nullptr // i.e. someone is carrying it
 		|| r_job.f_bufferedTime + 300.0f < pBot->f_think_time)
@@ -178,7 +174,7 @@ int assess_JobPickUpFlag(const bot_t* pBot, const job_struct& r_job) {
 	if (!VectorsNearerThan(r_job.object->v.origin, r_job.origin, 200.0))
 		return PRIORITY_NONE;
 
-	if(fg::spyPickup(pBot,r_job))return 785;
+	if(vulpine::ai::spyPickup(pBot,r_job))return 785;
 	return jl[JOB_PICKUP_FLAG].basePriority;
 }
 
@@ -259,8 +255,8 @@ int assess_JobUseTeleport(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_MAINTAIN_OBJECT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobMaintainObject(const bot_t* pBot, const job_struct& r_job) {
-    if(fg::engineer(pBot) && r_job.object==pBot->sentry_edict)
-        return fg::servicePriority(pBot,r_job);
+    if(vulpine::ai::engineer(pBot) && r_job.object==pBot->sentry_edict)
+        return vulpine::ai::servicePriority(pBot,r_job);
 	// recommend the job be removed if it is invalid
 	if (pBot->pEdict->v.playerclass != TFC_CLASS_ENGINEER || pBot->bot_has_flag || FNullEnt(r_job.object) || !IsAlive(r_job.object) // NO... it can't be - it's dead!
 		|| r_job.object->v.flags & FL_KILLME) {
@@ -292,32 +288,32 @@ int assess_JobBuildSentry(const bot_t* pBot, const job_struct& r_job) {
 
 	// check the conditions at job start
 	if (r_job.phase == 0) {
-		if (pBot->has_sentry || fg::metal(pBot)<fg::sentryBudget(pBot))
+		if (pBot->has_sentry || vulpine::ai::metal(pBot)<vulpine::ai::sentryBudget(pBot))
 			return PRIORITY_NONE;
 	}
 
-    if(fg5::active(pBot)){
-        if(pBot->bot_has_flag || !fg5::usable(r_job.waypoint,pBot->current_team))return PRIORITY_NONE;
+    if(vulpine::profiles::active(pBot)){
+        if(pBot->bot_has_flag || !vulpine::profiles::usable(r_job.waypoint,pBot->current_team))return PRIORITY_NONE;
         if(r_job.phase>0)return PRIORITY_MAXIMUM;
-        if(const auto* post=fg::stagePost(pBot,r_job.waypoint))
-            return !post->spent && fg::buildReachable(pBot,r_job.waypoint)?798:PRIORITY_NONE;
+        if(const auto* post=vulpine::ai::stagePost(pBot,r_job.waypoint))
+            return !post->spent && vulpine::ai::buildReachable(pBot,r_job.waypoint)?798:PRIORITY_NONE;
         if(VulpineAutomatic() && (!VulpinePost(r_job.waypoint,pBot->current_team) || !(waypoints[r_job.waypoint].flags&W_FL_TFC_SENTRY)))return PRIORITY_NONE;
-        return fg::buildReachable(pBot,r_job.waypoint)?775:PRIORITY_NONE;
+        return vulpine::ai::buildReachable(pBot,r_job.waypoint)?775:PRIORITY_NONE;
     }
     // Stay with an acknowledged or pending window build until the game
     // can report its result, even when the metal debit arrived first.
-    if (r_job.phase>0 && fg::red(pBot) && fg::window(r_job.waypoint) &&
+    if (r_job.phase>0 && vulpine::ai::red(pBot) && vulpine::ai::window(r_job.waypoint) &&
         WaypointAvailable(r_job.waypoint,1))return PRIORITY_MAXIMUM;
 
     // The local, hull-checked last leg does not need a path back
     // to the authored marker on the far side of the room.
-    if(!r_job.phase && fg::red(pBot) && (fg::afterLoss(pBot) || fg::replacePad(pBot)) &&
+    if(!r_job.phase && vulpine::ai::red(pBot) && (vulpine::ai::afterLoss(pBot) || vulpine::ai::replacePad(pBot)) &&
        BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0)return 735;
-    if(r_job.waypoint==638 && fg::insideSpillway(pBot) && WaypointAvailable(638,1))return 798;
-    if(!fg::indexOK(pBot->current_wp) || !WaypointAvailable(r_job.waypoint,pBot->current_team) ||
+    if(r_job.waypoint==638 && vulpine::ai::insideSpillway(pBot) && WaypointAvailable(638,1))return 798;
+    if(!vulpine::ai::indexOK(pBot->current_wp) || !WaypointAvailable(r_job.waypoint,pBot->current_team) ||
        WaypointRouteFromTo(pBot->current_wp,r_job.waypoint,pBot->current_team)==-1)return PRIORITY_NONE;
     if(r_job.phase==2)return PRIORITY_MAXIMUM;
-    if(fg::red(pBot) && (r_job.waypoint==190 || r_job.waypoint==371 || r_job.waypoint==638))
+    if(vulpine::ai::red(pBot) && (r_job.waypoint==190 || r_job.waypoint==371 || r_job.waypoint==638))
         return 798;
     return jl[JOB_BUILD_SENTRY].basePriority;
 }
@@ -325,8 +321,8 @@ int assess_JobBuildSentry(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_BUILD_DISPENSER job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobBuildDispenser(const bot_t* pBot, const job_struct& r_job) {
-    if(fg::onPadTask(pBot,r_job))return fg::padPriority(pBot,r_job);
-    if(fg::deviceJobs(pBot))return fg::devicePriority(pBot,r_job,false);
+    if(vulpine::ai::onPadTask(pBot,r_job))return vulpine::ai::padPriority(pBot,r_job);
+    if(vulpine::ai::deviceJobs(pBot))return vulpine::ai::devicePriority(pBot,r_job,false);
 	// check the conditions at job start
 	if (r_job.phase == 0) {
 		if (pBot->has_dispenser == true || pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < 140)
@@ -352,9 +348,9 @@ int assess_JobBuildDispenser(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_BUILD_TELEPORT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobBuildTeleport(const bot_t* pBot, const job_struct& r_job) {
-    if(r_job.phase==0 && fg::guardGun(pBot))return PRIORITY_NONE;
-    if(r_job.phase==0 && fg::upgrading(pBot))return PRIORITY_NONE;
-    if(fg::deviceJobs(pBot))return bot_can_build_teleporter?fg::devicePriority(pBot,r_job,true):PRIORITY_NONE;
+    if(r_job.phase==0 && vulpine::ai::guardGun(pBot))return PRIORITY_NONE;
+    if(r_job.phase==0 && vulpine::ai::upgrading(pBot))return PRIORITY_NONE;
+    if(vulpine::ai::deviceJobs(pBot))return bot_can_build_teleporter?vulpine::ai::devicePriority(pBot,r_job,true):PRIORITY_NONE;
 	// check the conditions at job start
 	if (r_job.phase == 0) {
 		if (pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < 140)
@@ -396,9 +392,9 @@ int assess_JobBuffAlly(const bot_t* pBot, const job_struct& r_job) {
 	// Medic support survives ordinary distant enemy visibility,
 	// but close combat or damage received during the last second is an immediate
 	// threat and still cancels healing.  Engineer combat behavior is unchanged.
-	const bool playerCall=fg::tactics(pBot) && pBot->f_support_request_time>pBot->f_think_time &&
+	const bool playerCall=vulpine::ai::tactics(pBot) && pBot->f_support_request_time>pBot->f_think_time &&
         pBot->support_requester_index==ENTINDEX(r_job.player);
-    if(playerCall && !fg::mayAssist(pBot,r_job.player))return PRIORITY_NONE;
+    if(playerCall && !vulpine::ai::mayAssist(pBot,r_job.player))return PRIORITY_NONE;
     if (!playerCall && ((isMedic && MedicHasImmediateCombatThreat(pBot)) ||
 		(isEngineer && pBot->enemy.ptr != nullptr)))
 		return PRIORITY_NONE;
@@ -428,7 +424,7 @@ int assess_JobBuffAlly(const bot_t* pBot, const job_struct& r_job) {
 			return PRIORITY_NONE;
 	}
 
-	if(playerCall)return fg::helpScore(pBot,r_job.player);
+	if(playerCall)return vulpine::ai::helpScore(pBot,r_job.player);
 	const int patientIndex = ENTINDEX(r_job.player);
 	const bool requestedSupport = pBot->f_support_request_time > pBot->f_think_time &&
 		pBot->support_requester_index == patientIndex;
@@ -563,21 +559,21 @@ int assess_JobGetArmor(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_GET_AMMO job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobGetAmmo(const bot_t* pBot, const job_struct& r_job) {
-    if(fg::red(pBot) && pBot->pEdict->v.playerclass==TFC_CLASS_DEMOMAN &&
+    if(vulpine::ai::red(pBot) && pBot->pEdict->v.playerclass==TFC_CLASS_DEMOMAN &&
        (BufferedJobIndex(pBot,JOB_PIPETRAP)>=0 || BufferedJobIndex(pBot,JOB_DEFEND_FLAG)>=0) &&
-       fg::pipeEmpty(pBot) && fg::indexOK(r_job.waypoint) && WaypointAvailable(r_job.waypoint,1) &&
-       fg::route(pBot->current_wp,r_job.waypoint,1))return 815;
-    if(fg::red(pBot) && fg::frontClass(pBot->pEdict->v.playerclass) &&
+       vulpine::ai::pipeEmpty(pBot) && vulpine::ai::indexOK(r_job.waypoint) && WaypointAvailable(r_job.waypoint,1) &&
+       vulpine::ai::route(pBot->current_wp,r_job.waypoint,1))return 815;
+    if(vulpine::ai::red(pBot) && vulpine::ai::frontClass(pBot->pEdict->v.playerclass) &&
         pBot->ammoStatus==AMMO_WANTED && WaypointAvailable(r_job.waypoint,1)) return 310;
-    if(fg::engineer(pBot)) {
-        if(!fg::indexOK(r_job.waypoint) || !fg::needsSupplies(pBot) || !WaypointAvailable(r_job.waypoint,pBot->current_team)) return PRIORITY_NONE;
-        if(fg::gateClaim(pBot))return 797;
-        if(fg::fieldBuilder(pBot) && (fg::liveGun(pBot) || fg::attackLink(pBot)) && !fg::upgrading(pBot) &&
-           ((fg::metal(pBot)>=125 && BufferedJobIndex(pBot,JOB_BUILD_TELEPORT)>=0) ||
-            (fg::metal(pBot)>=100 && BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0)))return 715;
-        if(fg::upgrading(pBot) || fg::gateDuty(pBot) || fg::lowRounds(pBot))return 792;
-        if(fg::savingForPad(pBot))return 779;
-        return fg::metal(pBot)<75 ? 790 : (fg::red(pBot)?755:715);
+    if(vulpine::ai::engineer(pBot)) {
+        if(!vulpine::ai::indexOK(r_job.waypoint) || !vulpine::ai::needsSupplies(pBot) || !WaypointAvailable(r_job.waypoint,pBot->current_team)) return PRIORITY_NONE;
+        if(vulpine::ai::gateClaim(pBot))return 797;
+        if(vulpine::ai::fieldBuilder(pBot) && (vulpine::ai::liveGun(pBot) || vulpine::ai::attackLink(pBot)) && !vulpine::ai::upgrading(pBot) &&
+           ((vulpine::ai::metal(pBot)>=125 && BufferedJobIndex(pBot,JOB_BUILD_TELEPORT)>=0) ||
+            (vulpine::ai::metal(pBot)>=100 && BufferedJobIndex(pBot,JOB_BUILD_DISPENSER)>=0)))return 715;
+        if(vulpine::ai::upgrading(pBot) || vulpine::ai::gateDuty(pBot) || vulpine::ai::lowRounds(pBot))return 792;
+        if(vulpine::ai::savingForPad(pBot))return 779;
+        return vulpine::ai::metal(pBot)<75 ? 790 : (vulpine::ai::red(pBot)?755:715);
     }
 	// recommend the job be removed if it is invalid
 	if (pBot->ammoStatus == AMMO_UNNEEDED)
@@ -637,9 +633,9 @@ int assess_JobFeignAmbush(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_SNIPE job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobSnipe(const bot_t* pBot, const job_struct& r_job) {
-    const bool onward=fg5::active(pBot) && fg5::onward();
-    if(onward && (pBot->bot_has_flag || fg::orders[pBot-bots].sniper!=r_job.waypoint ||
-       !fg::sniperNode(r_job.waypoint,pBot->current_team)))return PRIORITY_NONE;
+    const bool onward=vulpine::profiles::active(pBot) && vulpine::profiles::onward();
+    if(onward && (pBot->bot_has_flag || vulpine::ai::orders[pBot-bots].sniper!=r_job.waypoint ||
+       !vulpine::ai::sniperNode(r_job.waypoint,pBot->current_team)))return PRIORITY_NONE;
     if(!onward && VulpineAutomatic() && (!VulpinePost(r_job.waypoint,pBot->current_team) ||
        !(waypoints[r_job.waypoint].flags&W_FL_SNIPER) || pBot->bot_has_flag))return PRIORITY_NONE;
 	// recommend the job be removed if it is invalid
@@ -657,10 +653,10 @@ int assess_JobSnipe(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_GUARD_WAYPOINT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobGuardWaypoint(const bot_t* pBot, const job_struct& r_job) {
-    if(fg5::active(pBot) && fg5::fallback(pBot->current_team) && fg::indexOK(r_job.waypoint) &&
-       (fg::wp(r_job.waypoint)-fg::wp(fg5::map.defend(pBot->current_team))).Length()>660)
+    if(vulpine::profiles::active(pBot) && vulpine::profiles::fallback(pBot->current_team) && vulpine::ai::indexOK(r_job.waypoint) &&
+       (vulpine::ai::wp(r_job.waypoint)-vulpine::ai::wp(vulpine::profiles::map.defend(pBot->current_team))).Length()>660)
         return PRIORITY_NONE;
-    if(fg::red(pBot) && fg::frontClass(pBot->pEdict->v.playerclass)) {
+    if(vulpine::ai::red(pBot) && vulpine::ai::frontClass(pBot->pEdict->v.playerclass)) {
         if(pBot->mission!=ROLE_DEFENDER || pBot->bot_has_flag || !WaypointAvailable(r_job.waypoint,1)
            || (r_job.waypoint!=pBot->current_wp && WaypointRouteFromTo(pBot->current_wp,r_job.waypoint,1)<0)) return PRIORITY_NONE;
         return 410;
@@ -680,14 +676,14 @@ int assess_JobGuardWaypoint(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_DEFEND_FLAG job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobDefendFlag(const bot_t *pBot, const job_struct &r_job) {
-    if(fg::measuredFlagDuty(pBot))return PRIORITY_NONE;
-    if(fg5::active(pBot) && fg5::fallback(pBot->current_team)){
+    if(vulpine::ai::measuredFlagDuty(pBot))return PRIORITY_NONE;
+    if(vulpine::profiles::active(pBot) && vulpine::profiles::fallback(pBot->current_team)){
         const int t=1-pBot->current_team;
-        if(!fg5::objectiveItem(r_job.object,t) || !fg::indexOK(fg5::map.home[t]) ||
-           (r_job.object->v.origin-fg::wp(fg5::map.home[t])).Length()<=152)return PRIORITY_NONE;
+        if(!vulpine::profiles::objectiveItem(r_job.object,t) || !vulpine::ai::indexOK(vulpine::profiles::map.home[t]) ||
+           (r_job.object->v.origin-vulpine::ai::wp(vulpine::profiles::map.home[t])).Length()<=152)return PRIORITY_NONE;
     }
-	if (fg::red(pBot)) {
-        if(!fg::valid(pBot,r_job))return PRIORITY_NONE;
+	if (vulpine::ai::red(pBot)) {
+        if(!vulpine::ai::valid(pBot,r_job))return PRIORITY_NONE;
         if(pBot->pEdict->v.playerclass!=TFC_CLASS_DEMOMAN)return 660;
         if(pBot->nadePrimed || BufferedJobIndex(pBot,JOB_AVOID_AREA_DAMAGE)>=0)return 710;
         int ammo=weapon_defs[TF_WEAPON_PL].iAmmo1;
@@ -731,11 +727,11 @@ int assess_JobDefendFlag(const bot_t *pBot, const job_struct &r_job) {
 // assessment function for the priority of a JOB_GET_FLAG job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobGetFlag(const bot_t* pBot, const job_struct& r_job) {
-    if(fg::support(pBot))return PRIORITY_NONE;
-    if(fg5::active(pBot) && fg5::handoffs()){
+    if(vulpine::ai::support(pBot))return PRIORITY_NONE;
+    if(vulpine::profiles::active(pBot) && vulpine::profiles::handoffs()){
         const int t=pBot->current_team;
-        if(fg5::map.home[t]!=r_job.waypoint || (fg5::map.attacker>=0 && fg5::map.attacker!=t) ||
-           (fg5::carried[t].valid() && fg5::carried[t].e->v.owner))return PRIORITY_NONE;
+        if(vulpine::profiles::map.home[t]!=r_job.waypoint || (vulpine::profiles::map.attacker>=0 && vulpine::profiles::map.attacker!=t) ||
+           (vulpine::profiles::carried[t].valid() && vulpine::profiles::carried[t].e->v.owner))return PRIORITY_NONE;
     }
 	// recommend the job be removed if it is invalid
 	if (pBot->mission == ROLE_DEFENDER || pBot->bot_has_flag)
@@ -779,7 +775,7 @@ int assess_JobHarrassDefense(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_ROCKET_JUMP job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobRocketJump(const bot_t* pBot, const job_struct& r_job) {
-	if (r_job.phase < 3 && !fg::rocketAllowed(pBot, r_job.waypoint)) return PRIORITY_NONE;
+	if (r_job.phase < 3 && !vulpine::ai::rocketAllowed(pBot, r_job.waypoint)) return PRIORITY_NONE;
 	// recommend the job be removed if it is invalid
 	if (r_job.f_bufferedTime < pBot->f_killed_time || pBot->m_rgAmmo[weapon_defs[TF_WEAPON_RPG].iAmmo1] < 4 // got enough rockets?
 		|| (r_job.phase == 0 && r_job.f_bufferedTime + 0.5f < pBot->f_think_time) || pBot->pEdict->v.waterlevel > WL_FEET_IN_WATER || r_job.waypoint < 0) {
@@ -811,7 +807,7 @@ int assess_JobConcussionJump(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_DETPACK_WAYPOINT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobDetpackWaypoint(const bot_t* pBot, const job_struct& r_job) {
-    if(fg::red(pBot) && pBot->pEdict->v.playerclass==TFC_CLASS_DEMOMAN)return PRIORITY_NONE;
+    if(vulpine::ai::red(pBot) && pBot->pEdict->v.playerclass==TFC_CLASS_DEMOMAN)return PRIORITY_NONE;
 	// recommend the job be removed if it is invalid
 	if (pBot->pEdict->v.playerclass != TFC_CLASS_DEMOMAN || (r_job.phase == 0 && pBot->detpack != 2))
 		return PRIORITY_NONE;
@@ -830,14 +826,14 @@ int assess_JobDetpackWaypoint(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_PIPETRAP job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobPipetrap(const bot_t* pBot, const job_struct& r_job) {
-   if(fg::measuredFlagDuty(pBot))return PRIORITY_NONE;
-   if (fg::red(pBot)) {
+   if(vulpine::ai::measuredFlagDuty(pBot))return PRIORITY_NONE;
+   if (vulpine::ai::red(pBot)) {
       if (pBot->mission != ROLE_DEFENDER || pBot->pEdict->v.playerclass != TFC_CLASS_DEMOMAN
           || !WaypointAvailable(r_job.waypoint, 1)
           || (pBot->current_wp != r_job.waypoint && WaypointRouteFromTo(pBot->current_wp, r_job.waypoint, 1) < 0)) return PRIORITY_NONE;
       int drop=BufferedJobIndex(pBot,JOB_DEFEND_FLAG);
-      if(drop>=0 && fg::valid(pBot,pBot->job[drop]))return 300;
-      return fg::pressed(pBot) ? 320 : 705;
+      if(drop>=0 && vulpine::ai::valid(pBot,pBot->job[drop]))return 300;
+      return vulpine::ai::pressed(pBot) ? 320 : 705;
    }
    // recommend the job be removed if it is invalid
    if (pBot->pEdict->v.playerclass != TFC_CLASS_DEMOMAN || pBot->mission != ROLE_DEFENDER)

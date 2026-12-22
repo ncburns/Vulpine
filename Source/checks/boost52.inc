@@ -1,4 +1,4 @@
-// FG5.2. Confirm the dispatch through the approach planner, takeoff,
+// Confirm the dispatch through the approach planner, takeoff,
 // initial flying frame and release. No simulated impulse or landing claim.
 {
     int run=std::array<int,3>{112,280,510}[stage];

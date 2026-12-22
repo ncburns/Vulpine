@@ -279,13 +279,13 @@ static void VulpineTags() {
             if (!(f & W_FL_TEAM_SPECIFIC) || (f & W_FL_TEAM) == t)
                 wp_type_exists[t] |= f;
     }
-    ++fgGraph;
+    ++vulpineGraphRevision;
 }
 static void VulpineSetStage(int stage,bool swap){
     const int total=sequence.empty()?int(generated.objectives.size()):int(sequence.size());
     if(stage<0 || stage>=total || (stage==currentPhase && flipped==swap))return;
     if(!VulpineAutomatic()){
-        currentPhase=stage;flipped=swap;++fgGraph;
+        currentPhase=stage;flipped=swap;++vulpineGraphRevision;
         return;
     }
     if(flipped!=swap){

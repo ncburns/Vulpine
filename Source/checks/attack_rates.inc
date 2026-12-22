@@ -3,7 +3,7 @@
 // at the same directed approach sites. Inject the planned run-up and velocity.
 // Count the real jump input and shot/release, not just a successful plan.
 static void attackTrials(int stage,int start,int cap){
-    using namespace fg;
+    using namespace vulpine::ai;
     if(!std::getenv("VULPINE_ATTACK_TRIALS"))return;
     const int clients=world.maxClients,use=bot_use_grenades;
     const bool quiet=botdontshoot;
@@ -12,7 +12,7 @@ static void attackTrials(int stage,int start,int cap){
                                                TFC_CLASS_SOLDIER,TFC_CLASS_SPY,TFC_CLASS_PYRO}){
         int sample=0,planned=0,count[4]={};
         for(int i=0;i<num_waypoints;i++){
-            if(!normal(i) || !fg5::usable(i,0) || !route(start,i,0) || !route(i,cap,0))continue;
+            if(!normal(i) || !vulpine::profiles::usable(i,0) || !route(start,i,0) || !route(i,cap,0))continue;
             int next=WaypointRouteFromTo(i,cap,0);
             if(!indexOK(next) || i==next || (wp(i)-wp(next)).Length2D()<10)continue;
             if((wp(cap)-wp(i)).Length()+(wp(i)-wp(start)).Length()>(wp(cap)-wp(start)).Length()+1750)continue;
@@ -28,7 +28,7 @@ static void attackTrials(int stage,int start,int cap){
             b.grenades[0]=b.grenades[1]=2;
             if(cls==TFC_CLASS_SOLDIER){b.current_weapon.iId=TF_WEAPON_RPG;b.current_weapon.iClip=3;}
             v.velocity=(wp(next)-wp(i)).Normalize()*v.maxspeed;
-            Move m{};m.stage=stage;m.goal=enabled()?-1:cap;m.team=0;
+            Move m{};m.stage=stage;m.goal=usesDamLayout()?-1:cap;m.team=0;
             command.clear();
             if(!canBoost(&b))continue;
             bool taken=carrying?directCap(&b,m):routeLaunch(&b,m,cap);

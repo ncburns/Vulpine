@@ -1,5 +1,5 @@
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// FG5.1, 2026-12-19. Inject a full inventory and model an acknowledgement,
+// Modified for Vulpine on 2026-12-19.
+// Inject a full inventory and model an acknowledgement,
 // an unconfirmed attempt, and a real subsequent device for the same player.
             check(indexOK(end) && indexOK(nextDepot(&b)),"select a connected supply and teleport destination");
             b.current_wp=start;

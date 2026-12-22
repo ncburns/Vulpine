@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 {
-    int cap=fg5::map.destination(0);
+    int cap=vulpine::profiles::map.destination(0);
     losses[0][0]={};samples[0]={};previousRun[0]={};
     for(int k=0;k<2;k++){
         setup(TFC_CLASS_MEDIC,6,0);b.bot_has_flag=true;

@@ -1,12 +1,4 @@
 // Modified for Vulpine 1.0.1, 2026-12-20. Automatic navigation for maps without waypoint files.
-// Modified for FoXBot FG5.8 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.6 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.5 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.3 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.2 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5 Universal on 2026-12-19. See the accompanying change notes.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -49,10 +41,10 @@
 #include "bot_job_think.h"
 #include "bot_navigate.h"
 #include "bot_weapons.h"
-// Floodgate behavior experiment, 2026-12-18
-#include "floodgate_guard.h"
-#include "fg_motion.h"
-bool FGAdvanceAfterAssessment(bot_t* b){return fg::advanceBlue(b);}
+// Vulpine bot tactics, 2026-12-18
+#include "vulpine_tactics.h"
+#include "vulpine_motion.h"
+bool VulpineAdvanceAfterAssessment(bot_t* b){return vulpine::ai::advanceBlue(b);}
 #include "bot_neuralnet.h"
 #include "bot_ga.h"
 #include "bot_experience.h"
@@ -159,12 +151,12 @@ bool defend[4]; // teams defend
 // working arrays... these are what are referenced by the bots
 // i.e. hold the current available state of points 1..8 for each team
 bool blue_av[8];
-bool FloodgateQuiet() { return fg::enabled(); }
+bool VulpineSuppressBotChat() { return vulpine::ai::usesDamLayout(); }
 bool red_av[8];
-void FloodgateLostGun(const bot_t& b) {
-    fg::noteLoss(&b);
-    if(!fg::red(&b)) return;
-    const int stage=fg::stageIndex();
+void VulpineLostSentry(const bot_t& b) {
+    vulpine::ai::noteLoss(&b);
+    if(!vulpine::ai::red(&b)) return;
+    const int stage=vulpine::ai::stageIndex();
     constexpr int forwardSites[]={190,371,638};
     if(stage>=0 && red_av[stage] && b.sentryWaypoint==forwardSites[stage]) {
         red_av[stage]=false;
@@ -1121,7 +1113,7 @@ void BotFindItem(bot_t* pBot) {
 		   // check if the entity is a button...
          if (std::strcmp("func_button", item_name) == 0 || std::strcmp("func_rot_button", item_name) == 0) {
             // A generic push-button job could dispatch an empty bypass cart.
-            if(fg::enabled() && pent->v.target &&
+            if(vulpine::ai::usesDamLayout() && pent->v.target &&
               (!std::strcmp(STRING(pent->v.target),"intake_cart") ||
                !std::strcmp(STRING(pent->v.target),"hall_cart"))) continue;
             // A button must have a target to be considered usable.
@@ -1353,7 +1345,7 @@ void BotFindItem(bot_t* pBot) {
 					if (pBot->ammoStatus == AMMO_UNNEEDED && pBot->bot_has_flag == false) {
 						// make engineers attend to their own dispensers
 						if (pEdict->v.playerclass == TFC_CLASS_ENGINEER) {
-							if (fg::tactics(pBot) || pBot->dispenser_edict != pent)
+							if (vulpine::ai::tactics(pBot) || pBot->dispenser_edict != pent)
 								continue;
 							UTIL_SelectItem(pEdict, "tf_weapon_spanner");
 							float dis = (pent->v.origin - pEdict->v.origin).Length();
@@ -1404,7 +1396,7 @@ void BotFindItem(bot_t* pBot) {
 
 					// if it's an enemy teleporter maybe set up a job to attack it
 					const int TeleportTeam = BotTeamColorCheck(pent);
-					if (fg::enabled() && TeleportTeam!=pBot->current_team) continue; // FG3 handles hostile pads in drive()
+					if (vulpine::ai::usesDamLayout() && TeleportTeam!=pBot->current_team) continue; // drive() handles hostile pads
                     if (pBot->current_team != TeleportTeam && !TeamsAreAllied(pBot->current_team, TeleportTeam)) {
 						newJob = InitialiseNewJob(pBot, JOB_ATTACK_TELEPORT);
 						if (newJob != nullptr) {
@@ -1596,7 +1588,7 @@ void BotFindItem(bot_t* pBot) {
 // This function can be used periodically to get bots to spot flags that
 // are quite far away so that they can home in on them.
 static void BotFlagSpottedCheck(bot_t* pBot) {
-    if(fg::enabled() && fg::engineer(pBot)) return;
+    if(vulpine::ai::usesDamLayout() && vulpine::ai::engineer(pBot)) return;
 	if (pBot->bot_has_flag || BufferedJobIndex(pBot, JOB_PICKUP_FLAG) != -1)
 		return;
 
@@ -1606,7 +1598,7 @@ static void BotFlagSpottedCheck(bot_t* pBot) {
 	while ((pent = FIND_ENTITY_BY_CLASSNAME(pent, "item_tfgoal")) != nullptr && !FNullEnt(pent)) {
 		// if the bot can see the flag
 		if (pent->v.owner == nullptr && !(pent->v.effects & EF_NODRAW) && VectorsNearerThan(pBot->pEdict->v.origin, pent->v.origin, 1500.0) && FInViewCone(pent->v.origin, pBot->pEdict) && BotCanSeeOrigin(pBot, pent->v.origin)) {
-			if (fg5::defenseItem(pBot,pent) || fg::observe(pBot, pent)) continue;
+			if (vulpine::profiles::defenseItem(pBot,pent) || vulpine::ai::observe(pBot, pent)) continue;
 			// ignore this flag if it's on an unavailable waypoint
 			int nearestWP = WaypointFindNearest_V(pent->v.origin, 80.0f, -1);
 			if (nearestWP != -1 && !WaypointAvailable(nearestWP, pBot->current_team))
@@ -1834,7 +1826,7 @@ edict_t* BotContactThink(bot_t* pBot) {
 }
 
 void script(const char* sz) {
-    if(sz && fg::enabled() && (!std::strcmp(sz,"#Sentry_destroyed") || !std::strcmp(sz,"#Sentry_destroyed\n"))) return;
+    if(sz && vulpine::ai::usesDamLayout() && (!std::strcmp(sz,"#Sentry_destroyed") || !std::strcmp(sz,"#Sentry_destroyed\n"))) return;
 	int i, j;
 
 	if (g_bot_debug) {
@@ -2371,8 +2363,8 @@ static bool SubmitUrgentSupportJob(bot_t* pSupportBot, edict_t* pPatient, const 
 
 // A human saveme command and its sound can both arrive on a listen
 // server. Resolve once and let the original command continue normally.
-bool FloodgateSupportCall(edict_t* patient){
-    if(!(fg::enabled() || fg5::available()) || !patient || patient->free || patient->v.flags&FL_FAKECLIENT ||
+bool VulpineSupportCall(edict_t* patient){
+    if(!(vulpine::ai::usesDamLayout() || vulpine::profiles::available()) || !patient || patient->free || patient->v.flags&FL_FAKECLIENT ||
        patient->v.health<=0 || patient->v.team<1 || patient->v.team>2)return false;
     int idx=ENTINDEX(patient);
     if(idx<1 || idx>32)return false;
@@ -2386,9 +2378,9 @@ bool FloodgateSupportCall(edict_t* patient){
         bot_t* pick=nullptr;float best=1e8f;
         for(auto& b:bots){
             if(!b.is_used || !b.pEdict || b.pEdict->v.playerclass!=cls ||
-               !fg::mayAssist(&b,patient))continue;
-            const auto& motion=fg::state[&b-bots];
-            if(motion.player==b.pEdict && motion.mode!=fg::Free)continue;
+               !vulpine::ai::mayAssist(&b,patient))continue;
+            const auto& motion=vulpine::ai::state[&b-bots];
+            if(motion.player==b.pEdict && motion.mode!=vulpine::ai::Free)continue;
             float d=(b.pEdict->v.origin-patient->v.origin).Length();
             if(!FVisible(patient->v.origin+patient->v.view_ofs,b.pEdict))d+=280;
             if(d<best){pick=&b;best=d;}
@@ -2470,7 +2462,7 @@ void BotSoundSense(edict_t* pEdict, const char* pszSample, const float fVolume) 
 	}
 	// heard a call for a medic?
 	else if (std::strncmp("speech/saveme", pszSample, 13) == 0) {
-        if(FloodgateSupportCall(pEdict))return;
+        if(VulpineSupportCall(pEdict))return;
 		const float hearingDistance = 1000 * fVolume;
 		float botDistance;
 		float nearestMedDist = 1200.0f;
@@ -3881,12 +3873,12 @@ void BotThink(bot_t* pBot) {
 	pBot->f_think_time = gpGlobals->time;
 
 	pBot->pEdict->v.button = 0;
-    fg::syncLevel(pBot);
+    vulpine::ai::syncLevel(pBot);
     {
-        auto& m=fg::state[pBot-bots];
+        auto& m=vulpine::ai::state[pBot-bots];
         if(m.player==pBot->pEdict && m.held && (botdontmove || botdontshoot ||
            pBot->f_blinded_time>pBot->f_think_time || pBot->pEdict->v.health<=0)) {
-            fg::release(pBot,m);m.mode=fg::Free;
+            vulpine::ai::release(pBot,m);m.mode=vulpine::ai::Free;
         }
     }
 	pBot->f_vertical_speed = 0.0f; // not swimming up or down initially
@@ -3914,7 +3906,7 @@ void BotThink(bot_t* pBot) {
 	}
 
     // Record an interrupted run before spawn initialization clears the role.
-    if(pBot->pEdict->v.health<1 || pBot->pEdict->v.deadflag!=DEAD_NO)fg::traceCarry(pBot);
+    if(pBot->pEdict->v.health<1 || pBot->pEdict->v.deadflag!=DEAD_NO)vulpine::ai::traceCarry(pBot);
 	// if the bot is dead, randomly press fire to respawn...
 	if (pBot->pEdict->v.health < 1 || (pBot->pEdict->v.deadflag != DEAD_NO && pBot->pEdict->v.deadflag != 5) // not a spy feigning death
 		|| pBot->pEdict->v.playerclass == 0) {
@@ -4006,7 +3998,7 @@ void BotThink(bot_t* pBot) {
 
 	// don't do anything while blinded
 	if (pBot->f_blinded_time > pBot->f_think_time &&
-        !fg::sheltering(pBot))
+        !vulpine::ai::sheltering(pBot))
         is_idle = true;
 	if (is_idle) {
 		if (pBot->idle_angle_time <= pBot->f_think_time) {
@@ -4030,43 +4022,43 @@ void BotThink(bot_t* pBot) {
 		std::strcpy(pBot->name, STRING(pBot->pEdict->v.netname));
 
 	BotRoleCheck(pBot);
-    if(fg::red(pBot) && fg::frontClass(pBot->pEdict->v.playerclass)) pBot->mission=ROLE_DEFENDER;
+    if(vulpine::ai::red(pBot) && vulpine::ai::frontClass(pBot->pEdict->v.playerclass)) pBot->mission=ROLE_DEFENDER;
 	BotComms(pBot);
 
 	// these four functions essentially handle the core of bot behaviour
-    if(!fg::enabled())fg::refreshOrders(pBot);
+    if(!vulpine::ai::usesDamLayout())vulpine::ai::refreshOrders(pBot);
 	BotSenseEnvironment(pBot);
-    fg::observeGuns(pBot);
-    fg::traceCarry(pBot);
-    fg::readyCannon(pBot);
-    fg::rotateGateGun(pBot);
-    fg::watchPad(pBot);
-    const bool gunInView=fg::sightGun(pBot);
-    const bool escaping=fg::escapeDue(pBot);
-    const bool ashore=!escaping && fg::shoreAim(pBot);
-    const bool stoppingThief=!escaping && !ashore && fg::stopFlagTheft(pBot);
+    vulpine::ai::observeGuns(pBot);
+    vulpine::ai::traceCarry(pBot);
+    vulpine::ai::readyCannon(pBot);
+    vulpine::ai::rotateGateGun(pBot);
+    vulpine::ai::watchPad(pBot);
+    const bool gunInView=vulpine::ai::sightGun(pBot);
+    const bool escaping=vulpine::ai::escapeDue(pBot);
+    const bool ashore=!escaping && vulpine::ai::shoreAim(pBot);
+    const bool stoppingThief=!escaping && !ashore && vulpine::ai::stopFlagTheft(pBot);
     // Use a clear shot at a sentry before spending the same grenade on
     // movement. A carrier and time-critical class tasks get first refusal.
     if(!escaping && !ashore && !stoppingThief && !gunInView && !pBot->bot_has_flag &&
-       !pBot->sentryThrow.gun && !fg::gateRun(pBot) && !fg::gateClaim(pBot) &&
-       !fg::pipeDuty(pBot) && !fg::buildingHere(pBot) && !fg::tending(pBot) &&
-       !fg::requested(pBot) && !fg::closeBuild(pBot))
-        fg::considerSentryThrow(pBot);
-    const bool committed=escaping || ashore || stoppingThief || (!gunInView && (fg::enabled()?fg::drive(pBot):fg::universal(pBot)));
+       !pBot->sentryThrow.gun && !vulpine::ai::gateRun(pBot) && !vulpine::ai::gateClaim(pBot) &&
+       !vulpine::ai::pipeDuty(pBot) && !vulpine::ai::buildingHere(pBot) && !vulpine::ai::tending(pBot) &&
+       !vulpine::ai::requested(pBot) && !vulpine::ai::closeBuild(pBot))
+        vulpine::ai::considerSentryThrow(pBot);
+    const bool committed=escaping || ashore || stoppingThief || (!gunInView && (vulpine::ai::usesDamLayout()?vulpine::ai::drive(pBot):vulpine::ai::universal(pBot)));
     const float steeringYaw=pBot->pEdict->v.v_angle.y;
-    const bool flagRun=(fg::enabled() && pBot->bot_has_flag && pBot->current_team==0) || (committed && fg5::runner(pBot));
+    const bool flagRun=(vulpine::ai::usesDamLayout() && pBot->bot_has_flag && pBot->current_team==0) || (committed && vulpine::profiles::runner(pBot));
     // This decision is independent of BotFight. The rifle and assault
     // cannon have their own combat loops, and some maps have no graph.
-    if(!committed || (flagRun && !escaping && !ashore))fg::considerSentryThrow(pBot);
-    fg::GunAim gunAim{};
-    const bool movingHeavy=committed && !escaping && !ashore && !stoppingThief && fg::advanceCannon(pBot);
+    if(!committed || (flagRun && !escaping && !ashore))vulpine::ai::considerSentryThrow(pBot);
+    vulpine::ai::GunAim gunAim{};
+    const bool movingHeavy=committed && !escaping && !ashore && !stoppingThief && vulpine::ai::advanceCannon(pBot);
     if(!committed) {
 	// Check again after enemy selection, which can clear the target immediately
 	// after a kill while the grenade still needs to be aimed away.
 	BotCheckPrimedGrenade(pBot);
     const bool rifle=gunInView;
-    const bool responding=!flagRun && !rifle && fg::aimAtGun(pBot,gunAim);
-    if(!responding && !flagRun && !rifle && !fg::spyFinish(pBot) && !fg::closeInstead(pBot) && !fg::requested(pBot) && !fg::pipeDuty(pBot) && !fg::buildingHere(pBot) && !fg::tending(pBot) && !fg::gateRun(pBot) && !fg::gateClaim(pBot)) BotFight(pBot);
+    const bool responding=!flagRun && !rifle && vulpine::ai::aimAtGun(pBot,gunAim);
+    if(!responding && !flagRun && !rifle && !vulpine::ai::spyFinish(pBot) && !vulpine::ai::closeInstead(pBot) && !vulpine::ai::requested(pBot) && !vulpine::ai::pipeDuty(pBot) && !vulpine::ai::buildingHere(pBot) && !vulpine::ai::tending(pBot) && !vulpine::ai::gateRun(pBot) && !vulpine::ai::gateClaim(pBot)) BotFight(pBot);
     if(!rifle){
         BotJobThink(pBot);
         BotRunJobs(pBot);
@@ -4075,29 +4067,29 @@ void BotThink(bot_t* pBot) {
 	// Run after normal jobs so a pending handoff gets the final facing choice
 	// for this frame.  The bot does not throw until it has actually turned.
     BotFlagTossCheck(pBot);
-    if(!rifle && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER)fg::sweepLane(pBot);
-    if(rifle)fg::trackGun(pBot);
-    if(fg::heavyClass(pBot) && !pBot->bot_has_flag && !fg::trackHeavy(pBot) &&
-       fg::heavy(pBot) && !(pBot->current_team==0 && fg::attackWindow(pBot,fg::pushStage(pBot))))
-        fg::heavyAdvance(pBot);
+    if(!rifle && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER)vulpine::ai::sweepLane(pBot);
+    if(rifle)vulpine::ai::trackGun(pBot);
+    if(vulpine::ai::heavyClass(pBot) && !pBot->bot_has_flag && !vulpine::ai::trackHeavy(pBot) &&
+       vulpine::ai::heavy(pBot) && !(pBot->current_team==0 && vulpine::ai::attackWindow(pBot,vulpine::ai::pushStage(pBot))))
+        vulpine::ai::heavyAdvance(pBot);
     }
 
-	if (spectate_debug && !fg::enabled())
+	if (spectate_debug && !vulpine::ai::usesDamLayout())
 		BotSpectatorDebug(pBot);
 
-    const bool spyBlock=!ashore && fg::spyCarrierShot(pBot);
-    const bool tracking=gunAim.gun && !spyBlock && fg::freeForGun(pBot);
+    const bool spyBlock=!ashore && vulpine::ai::spyCarrierShot(pBot);
+    const bool tracking=gunAim.gun && !spyBlock && vulpine::ai::freeForGun(pBot);
     if(tracking)BotSetFacing(pBot,gunAim.spot);
-    const bool flanking=!committed && !gunInView && !spyBlock && fg::flankGun(pBot);
-    const bool peeking=!committed && !gunInView && !spyBlock && !tracking && !flanking && fg::seekAngle(pBot);
-    if(pBot->sentryThrow.gun)fg::aimSentryThrow(pBot);
+    const bool flanking=!committed && !gunInView && !spyBlock && vulpine::ai::flankGun(pBot);
+    const bool peeking=!committed && !gunInView && !spyBlock && !tracking && !flanking && vulpine::ai::seekAngle(pBot);
+    if(pBot->sentryThrow.gun)vulpine::ai::aimSentryThrow(pBot);
     else if(!committed && pBot->nadePrimed && 4.f-(pBot->f_think_time-pBot->primeTime)<2.08f){
-        fg::Toss shot;
-        if(fg::timeThrow(pBot,shot))BotSetFacing(pBot,shot.aim);
+        vulpine::ai::Toss shot;
+        if(vulpine::ai::timeThrow(pBot,shot))BotSetFacing(pBot,shot.aim);
     }
     Vector ladderAim(0,0,0);
-    const bool guidedRung=!ashore && fg::aimRungs(pBot,ladderAim);
-    const bool clearingRung=guidedRung || (!committed && fg::ladderExit(pBot,ladderAim));
+    const bool guidedRung=!ashore && vulpine::ai::aimRungs(pBot,ladderAim);
+    const bool clearingRung=guidedRung || (!committed && vulpine::ai::ladderExit(pBot,ladderAim));
 	// if the feign timer is active play dead
 	if (pBot->f_feigningTime >= pBot->f_think_time) {
 		if (pBot->pEdict->v.deadflag != 5)
@@ -4117,7 +4109,7 @@ void BotThink(bot_t* pBot) {
 	}
 
 	// crouch if the bots current waypoint is a crouch waypoint...
-	if (!fg::settingAtGate(pBot) && pBot->current_wp != -1 && waypoints[pBot->current_wp].flags & W_FL_CROUCH && VectorsNearerThan(pBot->pEdict->v.origin, waypoints[pBot->current_wp].origin, 100.0)) {
+	if (!vulpine::ai::settingAtGate(pBot) && pBot->current_wp != -1 && waypoints[pBot->current_wp].flags & W_FL_CROUCH && VectorsNearerThan(pBot->pEdict->v.origin, waypoints[pBot->current_wp].origin, 100.0)) {
 		pBot->f_duck_time = pBot->f_think_time + 2.0f;
 	}
 
@@ -4179,14 +4171,14 @@ void BotThink(bot_t* pBot) {
     // Sample the stock preference once to start a run. Nearby markers
     // are common on straight routes. Use the actual route, hull, and
     // footing checks in hop() instead of rejecting short graph edges.
-    auto& hopState=fg::hops[pBot-bots];
+    auto& hopState=vulpine::ai::hops[pBot-bots];
     const bool linkingHop=hopState.player==pBot->pEdict && hopState.spawn==pBot->last_spawn_time &&
         pBot->f_think_time>=hopState.last && pBot->f_think_time-hopState.last<=.36f &&
         (hopState.inFlight || hopState.chainUntil>pBot->f_think_time);
     bool stockHop=false;
-    if(!fg::tactics(pBot) && bot_bhop>0 && fg::grounded(pBot) &&
-       pBot->f_bunnyHopTime<=pBot->f_think_time && fg::indexOK(pBot->current_wp) &&
-       (linkingHop || pBot->f_move_speed>=fg::hopPace(pBot)*.8f) &&
+    if(!vulpine::ai::tactics(pBot) && bot_bhop>0 && vulpine::ai::grounded(pBot) &&
+       pBot->f_bunnyHopTime<=pBot->f_think_time && vulpine::ai::indexOK(pBot->current_wp) &&
+       (linkingHop || pBot->f_move_speed>=vulpine::ai::hopPace(pBot)*.8f) &&
        pBot->last_spawn_time+2.f<pBot->f_think_time &&
        !(waypoints[pBot->current_wp].flags&W_FL_SNIPER) &&
        (!pBot->enemy.ptr || pBot->bot_has_flag) &&
@@ -4202,94 +4194,94 @@ void BotThink(bot_t* pBot) {
 	// THIS FUNCTION ACTUALLY MOVES THE BOT INGAME //
     // Local alignment requests were expressed relative to the view at
     // the beginning of this turn. Account for yaw before RunPlayerMove.
-    if(!committed && fg5::active(pBot) && fg::buildingHere(pBot))fg::reproject(pBot,steeringYaw);
-    if(!committed && fg::supply[pBot-bots].steered==pBot->f_think_time)
-        fg::reproject(pBot,steeringYaw);
-    else if(!committed && fg::liveGun(pBot) && pBot->currentJob>=0 && pBot->currentJob<JOB_BUFFER_MAX &&
+    if(!committed && vulpine::profiles::active(pBot) && vulpine::ai::buildingHere(pBot))vulpine::ai::reproject(pBot,steeringYaw);
+    if(!committed && vulpine::ai::supply[pBot-bots].steered==pBot->f_think_time)
+        vulpine::ai::reproject(pBot,steeringYaw);
+    else if(!committed && vulpine::ai::liveGun(pBot) && pBot->currentJob>=0 && pBot->currentJob<JOB_BUFFER_MAX &&
        pBot->jobType[pBot->currentJob]==JOB_MAINTAIN_OBJECT &&
-       fg::own(pBot,pBot->job[pBot->currentJob]) &&
+       vulpine::ai::own(pBot,pBot->job[pBot->currentJob]) &&
        (pBot->pEdict->v.origin-pBot->sentry_edict->v.origin).Length2D()<=112)
-        fg::reproject(pBot,steeringYaw);
-    if(!committed && fg::red(pBot)){
+        vulpine::ai::reproject(pBot,steeringYaw);
+    if(!committed && vulpine::ai::red(pBot)){
         const int index=int(pBot-bots);
-        const auto& w=fg::windows[index];
-        const auto& p=fg::places[index];
-        if(fg::buildingHere(pBot) || (fg::gateRun(pBot) && w.last==pBot->f_think_time) ||
+        const auto& w=vulpine::ai::windows[index];
+        const auto& p=vulpine::ai::places[index];
+        if(vulpine::ai::buildingHere(pBot) || (vulpine::ai::gateRun(pBot) && w.last==pBot->f_think_time) ||
            (pBot->pEdict->v.playerclass==TFC_CLASS_DEMOMAN && p.last==pBot->f_think_time))
-            fg::reproject(pBot,steeringYaw);
+            vulpine::ai::reproject(pBot,steeringYaw);
     }
-    if(movingHeavy)fg::reproject(pBot,steeringYaw);
-    else if(committed && (escaping || fg::tactics(pBot) || pBot->pEdict->v.playerclass==TFC_CLASS_SPY)){
-        const auto mode=fg::state[pBot-bots].mode;
-        if(mode==fg::Plant || mode==fg::SpyPickupJump || mode==fg::SpyEscape ||
-           (mode==fg::SpyApproach && fg::ambush[pBot-bots].via<0) ||
-           mode==fg::Air || mode==fg::RunUp || (mode==fg::Free && (fg::state[pBot-bots].assisting || flagRun || fg::serviceTrips[pBot-bots].slot>=0 || (fg5::active(pBot) && fg::watch[pBot-bots].live))))
-            fg::reproject(pBot,steeringYaw);
+    if(movingHeavy)vulpine::ai::reproject(pBot,steeringYaw);
+    else if(committed && (escaping || vulpine::ai::tactics(pBot) || pBot->pEdict->v.playerclass==TFC_CLASS_SPY)){
+        const auto mode=vulpine::ai::state[pBot-bots].mode;
+        if(mode==vulpine::ai::Plant || mode==vulpine::ai::SpyPickupJump || mode==vulpine::ai::SpyEscape ||
+           (mode==vulpine::ai::SpyApproach && vulpine::ai::ambush[pBot-bots].via<0) ||
+           mode==vulpine::ai::Air || mode==vulpine::ai::RunUp || (mode==vulpine::ai::Free && (vulpine::ai::state[pBot-bots].assisting || flagRun || vulpine::ai::serviceTrips[pBot-bots].slot>=0 || (vulpine::profiles::active(pBot) && vulpine::ai::watch[pBot-bots].live))))
+            vulpine::ai::reproject(pBot,steeringYaw);
     }
     bool overriding=ashore || clearingRung || escaping;
-    if(!committed && !pBot->sentryThrow.gun && (gunInView || fg::tactics(pBot)) && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER){
-        bool dodging=fg::dodge(pBot);
+    if(!committed && !pBot->sentryThrow.gun && (gunInView || vulpine::ai::tactics(pBot)) && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER){
+        bool dodging=vulpine::ai::dodge(pBot);
         overriding|=dodging;
-        if(!dodging && !gunInView){fg::strafe(pBot);fg::sniperSpace(pBot);}
-        if(!dodging && gunInView)fg::trackGun(pBot);
-        fg::rifleInput(pBot,dodging);
+        if(!dodging && !gunInView){vulpine::ai::strafe(pBot);vulpine::ai::sniperSpace(pBot);}
+        if(!dodging && gunInView)vulpine::ai::trackGun(pBot);
+        vulpine::ai::rifleInput(pBot,dodging);
     }
-    if(!ashore && !(committed && fg::state[pBot-bots].assisting))overriding|=fg::afterHit(pBot);
-    if(!ashore && !spyBlock)fg::guardSpyInput(pBot);
-    if(ashore)fg::shoreInput(pBot);
-    else if(guidedRung)fg::pressRungs(pBot,ladderAim);
-    else if(clearingRung)fg::ladderInput(pBot,ladderAim);
+    if(!ashore && !(committed && vulpine::ai::state[pBot-bots].assisting))overriding|=vulpine::ai::afterHit(pBot);
+    if(!ashore && !spyBlock)vulpine::ai::guardSpyInput(pBot);
+    if(ashore)vulpine::ai::shoreInput(pBot);
+    else if(guidedRung)vulpine::ai::pressRungs(pBot,ladderAim);
+    else if(clearingRung)vulpine::ai::ladderInput(pBot,ladderAim);
     else if(VulpineAutomatic() && (pBot->f_move_speed || pBot->f_side_speed) &&
-            ((escaping && fg::packs[pBot-bots].step==fg::LeavePack) ||
-             (committed && fg::state[pBot-bots].mode==fg::Plant &&
-              fg::packs[pBot-bots].gate && fg::packs[pBot-bots].step==fg::ApproachPack))){
+            ((escaping && vulpine::ai::packs[pBot-bots].step==vulpine::ai::LeavePack) ||
+             (committed && vulpine::ai::state[pBot-bots].mode==vulpine::ai::Plant &&
+              vulpine::ai::packs[pBot-bots].gate && vulpine::ai::packs[pBot-bots].step==vulpine::ai::ApproachPack))){
         // Follow generated turns and crossings on the trip to the
         // gate and back. Leave the final positioning command alone.
-        if(fg::driveTurn(pBot))overriding=true;
-        else overriding|=fg::avoidSlime(pBot);
+        if(vulpine::ai::driveTurn(pBot))overriding=true;
+        else overriding|=vulpine::ai::avoidSlime(pBot);
     }
-    else if(VulpineAutomatic() && fg::state[pBot-bots].mode==fg::Free &&
+    else if(VulpineAutomatic() && vulpine::ai::state[pBot-bots].mode==vulpine::ai::Free &&
             !pBot->nadePrimed){
         const int work=pBot->currentJob;
-        const bool traveling=!fg::buildingHere(pBot) || (work>=0 && work<JOB_BUFFER_MAX &&
+        const bool traveling=!vulpine::ai::buildingHere(pBot) || (work>=0 && work<JOB_BUFFER_MAX &&
             pBot->job[work].phase==0);
         // Local line-up can follow a corner on this very frame. Do not
         // let an older bend command pull the player off the selected post.
         const int n=int(pBot-bots);
-        const auto& guard=fg::watch[n];
-        const bool local=(fg::windows[n].player==pBot->pEdict && fg::windows[n].alignAt==pBot->f_think_time)
-            || (fg::pads[n].eng==pBot->pEdict && fg::pads[n].alignedAt==pBot->f_think_time)
+        const auto& guard=vulpine::ai::watch[n];
+        const bool local=(vulpine::ai::windows[n].player==pBot->pEdict && vulpine::ai::windows[n].alignAt==pBot->f_think_time)
+            || (vulpine::ai::pads[n].eng==pBot->pEdict && vulpine::ai::pads[n].alignedAt==pBot->f_think_time)
             || (guard.live && guard.last==pBot->f_think_time &&
-                (guard.settled || (guard.place.pose-fg::standing(pBot->pEdict->v)).Length()<80));
-        if(local && !fg::turns[n].crossing)fg::turns[n]={};
-        if(traveling && fg::driveTurn(pBot))overriding=true;
-        else overriding|=fg::avoidSlime(pBot);
+                (guard.settled || (guard.place.pose-vulpine::ai::standing(pBot->pEdict->v)).Length()<80));
+        if(local && !vulpine::ai::turns[n].crossing)vulpine::ai::turns[n]={};
+        if(traveling && vulpine::ai::driveTurn(pBot))overriding=true;
+        else overriding|=vulpine::ai::avoidSlime(pBot);
     }
     // Resolve the trigger after turning and job steering, immediately
     // before the engine consumes the command.
-    if(!tracking && (!committed || movingHeavy) && !clearingRung && fg::heavyClass(pBot) && !pBot->bot_has_flag)
-        fg::closeHeavyFire(pBot);
+    if(!tracking && (!committed || movingHeavy) && !clearingRung && vulpine::ai::heavyClass(pBot) && !pBot->bot_has_flag)
+        vulpine::ai::closeHeavyFire(pBot);
     if(tracking && !clearingRung){
-        const bool armed=fg::fireAtGun(pBot,gunAim);
-        if(!overriding && flanking)overriding=fg::followGunFlank(pBot);
-        if(!overriding && armed)overriding=fg::keepGunRange(pBot,gunAim);
+        const bool armed=vulpine::ai::fireAtGun(pBot,gunAim);
+        if(!overriding && flanking)overriding=vulpine::ai::followGunFlank(pBot);
+        if(!overriding && armed)overriding=vulpine::ai::keepGunRange(pBot,gunAim);
     }
     if(peeking && !overriding && !guidedRung && !pBot->nadePrimed){
-        fg::walkAngle(pBot);overriding=true;
+        vulpine::ai::walkAngle(pBot);overriding=true;
     }
-    if(pBot->sentryThrow.gun)fg::releaseSentryThrow(pBot);
+    if(pBot->sentryThrow.gun)vulpine::ai::releaseSentryThrow(pBot);
     // Resolve hop input last so ordinary navigation cannot put forward
     // movement back into the command sent to RunPlayerMove.
-    const bool stockMap=!fg::tactics(pBot);
-    if(!ashore && bot_bhop>0 && (!stockMap || stockHop || (hopState.inFlight && !fg::grounded(pBot)))){
-        const auto& motion=fg::state[pBot-bots];
-        const bool running=!committed || fg::gateJourney(pBot) || (motion.mode==fg::Free && !motion.assisting && pBot->bot_has_flag);
-        if(fg::hop(pBot,running && !overriding,CVAR_GET_FLOAT("sv_gravity"),
+    const bool stockMap=!vulpine::ai::tactics(pBot);
+    if(!ashore && bot_bhop>0 && (!stockMap || stockHop || (hopState.inFlight && !vulpine::ai::grounded(pBot)))){
+        const auto& motion=vulpine::ai::state[pBot-bots];
+        const bool running=!committed || vulpine::ai::gateJourney(pBot) || (motion.mode==vulpine::ai::Free && !motion.assisting && pBot->bot_has_flag);
+        if(vulpine::ai::hop(pBot,running && !overriding,CVAR_GET_FLOAT("sv_gravity"),
                    CVAR_GET_FLOAT("sv_airaccelerate"),stockMap) &&
-           VulpineAutomatic() && fg::grounded(pBot) && fg::avoidSlime(pBot))
+           VulpineAutomatic() && vulpine::ai::grounded(pBot) && vulpine::ai::avoidSlime(pBot))
             hopState.inFlight=false;
     }else {hopState.inFlight=false;hopState.chainUntil=0;}
-    if(!ashore)fg::topOff(pBot);
+    if(!ashore)vulpine::ai::topOff(pBot);
 	/////////////////////////////////////////////////
 	g_engfuncs.pfnRunPlayerMove(pBot->pEdict, pBot->pEdict->v.v_angle, pBot->f_move_speed, pBot->f_side_speed, pBot->f_vertical_speed, static_cast<unsigned short>(pBot->pEdict->v.button), static_cast<byte>(0), static_cast<byte>(msecval));
 	//////////////////////////////////////////////////
@@ -4487,13 +4479,13 @@ static void BotFight(bot_t* pBot) {
 	if (urgentMedicCare)
 		return;
 
-	if (pEdict != nullptr && pent != nullptr && !fg::cannonPriority(pBot)) {
+	if (pEdict != nullptr && pent != nullptr && !vulpine::ai::cannonPriority(pBot)) {
 		// Calculate the distance between the bot and its enemy
 		const float distance = (pent->v.origin - pEdict->v.origin).Length();
 
 		// The shared sentry planner owns throws at buildings. Keep the
 		// stock randomized grenade decision for ordinary opponents.
-		if (!pBot->sentryThrow.gun && !fg::hostileGun(pBot,pent) &&
+		if (!pBot->sentryThrow.gun && !vulpine::ai::hostileGun(pBot,pent) &&
 		    distance >= 250.0f && distance <= 600.0f)
 		{
 			if (pBot->enemy.ptr != nullptr && pBot->enemy.f_firstSeen + 1.0f < pBot->f_think_time && BotAssessThreatLevel(pBot) > 50) {
@@ -4503,7 +4495,7 @@ static void BotFight(bot_t* pBot) {
 	}
 
 	// detonate the bots dispenser if enemies are using it
-	if (!fg::red(pBot) && !fg::watchingPad(pBot) && pBot->f_dispenserDetTime > 0.5f // i.e. a valid time
+	if (!vulpine::ai::red(pBot) && !vulpine::ai::watchingPad(pBot) && pBot->f_dispenserDetTime > 0.5f // i.e. a valid time
 		&& pBot->f_dispenserDetTime < pBot->f_think_time && !FNullEnt(pBot->dispenser_edict)) {
 		FakeClientCommand(pBot->pEdict, "detdispenser", nullptr, nullptr);
 		pBot->f_dispenserDetTime = 0.0f;
@@ -4513,12 +4505,12 @@ static void BotFight(bot_t* pBot) {
 
 	// if the bot has an enemy
 	if (pBot->enemy.ptr != nullptr) {
-		if (pBot->pEdict->v.playerclass==TFC_CLASS_SPY && fg::tactics(pBot) &&
+		if (pBot->pEdict->v.playerclass==TFC_CLASS_SPY && vulpine::ai::tactics(pBot) &&
             (pBot->grenades[PrimaryGrenade]>0 || pBot->grenades[SecondaryGrenade]>0 ||
-             pBot->nadePrimed || fg::spyFinish(pBot)))return;
+             pBot->nadePrimed || vulpine::ai::spyFinish(pBot)))return;
         BotShootAtEnemy(pBot);
         if(pBot->current_team==0 && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER &&
-           fg::tactics(pBot) && !pBot->bot_has_flag)return;
+           vulpine::ai::tactics(pBot) && !pBot->bot_has_flag)return;
         BotCombatThink(pBot);
 	}
 }

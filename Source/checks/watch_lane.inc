@@ -5,13 +5,13 @@
     setup(TFC_CLASS_DEMOMAN,1,1);
     const auto priorOther=other;
     const auto oldFlag=flag;
-    const auto oldItem=fg5::carried[0];
+    const auto oldItem=vulpine::profiles::carried[0];
     const auto oldWatch=watch[0];
     const auto oldTrap=traps[0];
     auto& r=traps[0];r={};
     auto& u=watch[0];u={};
-    flag={};flag.v.origin=Vector(435,0,10);fg5::remember(&flag,0);
-    u.live=true;u.key=fg5::map.serial;u.team=1;u.last=b.f_think_time;
+    flag={};flag.v.origin=Vector(435,0,10);vulpine::profiles::remember(&flag,0);
+    u.live=true;u.key=vulpine::profiles::map.serial;u.team=1;u.last=b.f_think_time;
     u.player=b.pEdict;u.spawn=b.last_spawn_time;u.flag=&flag;u.serial=flag.serialnumber;
     r.player=b.pEdict;r.ctf=r.full=r.drop=true;r.flag=&flag;r.base=flag.v.origin;
     r.spawn=b.last_spawn_time;r.refreshed=b.f_think_time;
@@ -44,7 +44,7 @@
     flagWall=120;other.v.origin.x=435;b.f_think_time+=.41f;u.last=b.f_think_time;
     check(trapCheck(&b) && command.empty(),"stale glimpse expires");
     flagWall=0;series=nullptr;pipes=seriesN=world.maxClients=0;
-    other=priorOther;flag=oldFlag;fg5::carried[0]=oldItem;u=oldWatch;r=oldTrap;
+    other=priorOther;flag=oldFlag;vulpine::profiles::carried[0]=oldItem;u=oldWatch;r=oldTrap;
     std::cout<<"Flag observation, actual peek, predicted touch, and stale glimpse checks passed.\n";
 }
 {

@@ -1,36 +1,34 @@
-// Modified for FoXBot FG5.8 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.7 Universal on 2026-12-19. See the accompanying change notes.
-// Modified for FoXBot FG5.4 Universal on 2026-12-19. See the accompanying change notes.
+// Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Stock A/D and B3. Exercise one defender with no partner, on real geometry.
 {
     for(int j=1;j<32;j++)bots[j].is_used=false;
-    packEnt=nullptr;lastDrop={};fg5::carried[0]={};pipeEnt=series=nullptr;
-    int from=enabled()?approachPad(cap):std::array<int,3>{78,293,237}[stage];
+    packEnt=nullptr;lastDrop={};vulpine::profiles::carried[0]={};pipeEnt=series=nullptr;
+    int from=usesDamLayout()?approachPad(cap):std::array<int,3>{78,293,237}[stage];
     auto& motion=state[0];auto& pack=packs[0];auto& guard=traps[0];
     auto prep=[&](){
         reset(0,TFC_CLASS_DEMOMAN,from);b.pEdict->v.flags=FL_ONGROUND;b.pEdict->v.team=2;
         b.detpack=2;b.current_weapon.iId=TF_WEAPON_PL;b.current_weapon.iClip=6;b.f_max_speed=280;
         pack={};motion={};motion.player=b.pEdict;motion.team=1;motion.last=b.f_think_time;
-        motion.stage=enabled()?stage:-1;command.clear();guard={};watch[0]={};lives[0]={};
-        lives[0].key=fg5::map.serial;lives[0].graph=fgGraph;lives[0].cls=TFC_CLASS_DEMOMAN;
+        motion.stage=usesDamLayout()?stage:-1;command.clear();guard={};watch[0]={};lives[0]={};
+        lives[0].key=vulpine::profiles::map.serial;lives[0].graph=vulpineGraphRevision;lives[0].cls=TFC_CLASS_DEMOMAN;
     };
     prep();
     {
-        int entry=enabled()?std::array<int,3>{198,439,734}[stage]:std::array<int,3>{30,106,202}[stage];
+        int entry=usesDamLayout()?std::array<int,3>{198,439,734}[stage]:std::array<int,3>{30,106,202}[stage];
         reset(0,TFC_CLASS_DEMOMAN,entry);b.current_team=1;
         int phase=stage;bool hatchMap=false;
 #include "opening_pack.inc"
         prep();
     }
     edict_t testFlag{};testFlag.v.origin=wp(cap)-Vector(0,0,24);testFlag.v.impulse=stage+300;
-    if(enabled()){
+    if(usesDamLayout()){
         b.jobType[0]=JOB_DEFEND_FLAG;
         auto& work=b.job[0];work.origin=testFlag.v.origin;work.waypoint=from;work.object=&testFlag;
         work.f_bufferedTime=b.f_think_time;
     }else{
-        fg5::remember(&testFlag,0);check(fg5::defenseItem(&b,&testFlag),"recognized drop");
-        auto& post=watch[0];post.live=true;post.key=fg5::map.serial;post.team=1;
+        vulpine::profiles::remember(&testFlag,0);check(vulpine::profiles::defenseItem(&b,&testFlag),"recognized drop");
+        auto& post=watch[0];post.live=true;post.key=vulpine::profiles::map.serial;post.team=1;
         post.flag=&testFlag;post.player=b.pEdict;post.last=b.f_think_time;post.spawn=b.last_spawn_time;
     }
     guard.player=b.pEdict;guard.flag=&testFlag;guard.drop=true;guard.base=testFlag.v.origin;
@@ -49,7 +47,7 @@
         series=nullptr;seriesN=pipes=0;
     }
     guard.full=true;b.f_think_time+=.51f;
-    bool oldMap=enabled();
+    bool oldMap=usesDamLayout();
     if(oldMap)drive(&b);else universal(&b);
     std::cout<<"Solo "<<(oldMap?"B3":"Dust")<<" long pack "<<stage+1<<" from "<<from
              <<" at "<<pack.node<<" cover "<<pack.cover<<" via "<<(wp(from)-wp(cap)).Length()<<std::endl;
@@ -76,7 +74,7 @@
     check(!packRun(&b,motion) && pack.armed && pack.live==&live && command=="detstop","confirmed pack");
 #include "cover58.inc"
     ++live.serialnumber;planPack(&b,motion);check(!pack.armed,"disarmed or reused slot");
-    packEnt=nullptr;fg5::carried[0]={};prep();
+    packEnt=nullptr;vulpine::profiles::carried[0]={};prep();
     b.detpack=0;planPack(&b,motion);check(motion.mode==Free,"no inventory");
     b.detpack=2;planPack(&b,motion);
     check(motion.mode==Plant && !pack.flag && pack.cover>=0,"cap approach fallback");

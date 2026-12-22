@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5 on the B3 world and traced brush hulls. No TFC server is emulated.
+// Vulpine on the B3 world and traced brush hulls. No TFC server is emulated.
         if(stage==0){
             setup(TFC_CLASS_ENGINEER,190,1);
             reset(1,TFC_CLASS_ENGINEER,190);

@@ -2,7 +2,7 @@
 // The BSP harness includes the solid walls. Supply the nonsolid ladder
 // entities and simulate attachment, water level, and client input at 25 Hz.
 static void shoreChecks(){
-    using namespace fg;
+    using namespace vulpine::ai;
     for(int id:{3,57,58,68,72,73,7,128,129,209,210})pathProbe(0,id);
     edict_t brushes[7]{};
     bankLadders=brushes;bankCount=0;

@@ -1,14 +1,14 @@
-// FG5.3, physical door state and B3 shared clock, simulated player inputs.
+// Physical door state and B3 shared clock, simulated player inputs.
 {
     int start=stage;
     setup(TFC_CLASS_SOLDIER,start,0);
-    std::string names=std::string("floodgate_b3",13)+tracks[stage%2].door;
+    std::string names=std::string(VULPINE_DAM_MAP,damEntityOffset)+tracks[stage%2].door;
     world.pStringBase=names.c_str();door=edict_t{};pressureClock={};
-    door.v.targetname=13;door.v.absmin.z=tracks[stage%2].openZ-1;
+    door.v.targetname=damEntityOffset;door.v.absmin.z=tracks[stage%2].openZ-1;
     b.f_think_time=1259.9f;
     check(!attackWindow(&b,stage) && !advanceBlue(&b),"no push before actual trigger");
     if(stage!=2){
-        std::string wrong=std::string("floodgate_b3",13)+tracks[1-stage].door;
+        std::string wrong=std::string(VULPINE_DAM_MAP,damEntityOffset)+tracks[1-stage].door;
         world.pStringBase=wrong.c_str();door.v.absmin.z+=12;b.f_think_time+=.2f;
         check(!attackWindow(&b,stage),"other door does not trigger");
         world.pStringBase=names.c_str();
@@ -45,6 +45,6 @@
     }
     flat=true;check(!holdSpyFire(&b),"clear close chance after grenades");flat=false;
     b.f_think_time+=.45f;check(holdSpyFire(&b),"stale threat");
-    door=edict_t{};pressureClock={};world.pStringBase="floodgate_b3\0models/sentry3.mdl";
+    door=edict_t{};pressureClock={};world.pStringBase=VULPINE_DAM_MAP "\0models/sentry3.mdl";
     std::cout<<"B3 stage "<<stage+1<<" nine Blue roles, push boundaries and Spy finish passed."<<std::endl;
 }

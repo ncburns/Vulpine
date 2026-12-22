@@ -12,7 +12,7 @@
 #include "waypoint.cpp"
 #include "bot_func.h"
 #include "bot_job_assessors.h"
-#include "floodgate_guard.h"
+#include "vulpine_tactics.h"
 int mod_id = TFC_DLL;
 int max_teams = 2, team_allies[4]{}, RoleStatus[4]{50, 50, 50, 50};
 bool blue_av[8]{}, red_av[8]{}, green_av[8]{}, yellow_av[8]{};
@@ -102,8 +102,8 @@ static void route(int src, int dst, int t) {
 }
 static void teamPlay() {
     assert(VulpineRelayStage()<0); // gated rounds retain their own stage clock
-    assert(fgGraphReady() && generated.staged && generated.objectives.size() == 3);
-    assert(!fg::enabled());
+    assert(VulpineGraphReady() && generated.staged && generated.objectives.size() == 3);
+    assert(!vulpine::ai::usesDamLayout());
     int total = 0;
     for (int stageIndex = 0; stageIndex < 3; stageIndex++) {
         auto j = generated.objectives[stageIndex];
@@ -121,8 +121,8 @@ static void teamPlay() {
             }
         assert(sides[0] && sides[1]);
         route(j.flag, j.cap, 0);
-        assert(fg5::available() && fg5::map.kind == fg5::Assault && fg5::map.attacker == 0);
-        assert(fg5::map.goal[0] == j.cap && fg5::map.home[0] == j.flag && fg5::map.defend(1) == j.cap);
+        assert(vulpine::profiles::available() && vulpine::profiles::map.kind == vulpine::profiles::Assault && vulpine::profiles::map.attacker == 0);
+        assert(vulpine::profiles::map.goal[0] == j.cap && vulpine::profiles::map.home[0] == j.flag && vulpine::profiles::map.defend(1) == j.cap);
         assert(WaypointAvailable(j.cap, 0) && !WaypointAvailable(j.cap, 1));
         int flags = 0, caps = 0, guns = 0, snipers = 0, pipes = 0, exits = 0, bags = 0, ladders = 0;
         for (int i = 0; i < num_waypoints; i++) {
@@ -196,7 +196,7 @@ static void exercise(const char *name, const char *level, const char *authored) 
     assert(cached == prevHits + 1 && VulpineAutomatic() && num_waypoints == count &&
            before == readAll(cache));
     assert(generated.rooms.marked.size() == roomCount);
-    assert(currentPhase == 0 && fg5::available() && fg5::map.goal[0] == generated.objectives[0].cap);
+    assert(currentPhase == 0 && vulpine::profiles::available() && vulpine::profiles::map.goal[0] == generated.objectives[0].cap);
     save(f, {1, 2});
     VulpineMapStart();
     assert(!num_waypoints && !VulpineAutomatic() && opens == n + 2 && readAll(f).size() == 2);
@@ -205,11 +205,11 @@ static void exercise(const char *name, const char *level, const char *authored) 
     VulpineMapStart();
     // A valid authored file permits a metadata read, never graph generation.
     ++n;
-    assert(num_waypoints > 0 && !VulpineAutomatic() && opens == n + 2 && fgGraphReady() &&
+    assert(num_waypoints > 0 && !VulpineAutomatic() && opens == n + 2 && VulpineGraphReady() &&
            readAll(f) == original && readAll(cache) == before);
     assert(generated.rooms.marked.size() == roomCount);
-    if (mapName == "floodgate_b3")
-        assert(fg::enabled() && num_waypoints == 916);
+    if (mapName == VULPINE_DAM_MAP)
+        assert(vulpine::ai::usesDamLayout() && num_waypoints == 916);
     VulpineDataFile(temp, name, ".fvt");
     assert(std::string(temp) == mapName + ".fvt");
     std::remove(f.c_str());
@@ -280,7 +280,7 @@ static void continuous(const char* file){
         if(i)assert((items[i].v.origin-waypoints[generated.objectives[i-1].cap].origin).Length()<40);
     }
     auto scan=[&](int t){
-        fg5::HandoffScan pass;
+        vulpine::profiles::HandoffScan pass;
         for(auto& e:items)pass.observe(&e,e.v.owner?t:-1);
         pass.finish();
     };
@@ -292,33 +292,33 @@ static void continuous(const char* file){
             const auto& j=generated.objectives[i];
             auto& e=items[i];
             // Wait for the real item, including a delay with nothing visible.
-            scan(team);assert(!fg5::waiting.dropped() && currentPhase==(i?i-1:0));
+            scan(team);assert(!vulpine::profiles::waiting.dropped() && currentPhase==(i?i-1:0));
             e.v.effects=0;scan(team);
-            assert(currentPhase==i && fg5::waiting.e==&e && fg5::waiting.dropped());
-            assert(fg5::map.home[team]==j.flag && fg5::map.destination(team)==j.cap &&
-                   fg5::map.defend(1-team)==j.cap && !WaypointAvailable(j.cap,1-team));
+            assert(currentPhase==i && vulpine::profiles::waiting.e==&e && vulpine::profiles::waiting.dropped());
+            assert(vulpine::profiles::map.home[team]==j.flag && vulpine::profiles::map.destination(team)==j.cap &&
+                   vulpine::profiles::map.defend(1-team)==j.cap && !WaypointAvailable(j.cap,1-team));
             for(auto s:generated.starts)if(s.team==0){
                 VulpineSpawn(team,waypoints[s.index].origin);
                 assert(currentPhase==i);
                 route(s.index,j.flag,team);++routes;
             }
             e.v.owner=&player;
-            unsigned stable=fgGraph;
-            scan(team);assert(!fg5::waiting.valid() && fg5::carried[team].e==&e);
+            unsigned stable=vulpineGraphRevision;
+            scan(team);assert(!vulpine::profiles::waiting.valid() && vulpine::profiles::carried[team].e==&e);
             route(j.flag,j.cap,team);
             // A drop, a recapture, and a knockback cannot undo a handoff.
             const Vector home=e.v.origin;
             e.v.owner=nullptr;e.v.origin=home+Vector(256,0,0);scan(team);
-            assert(!fg5::waiting.valid() && fg5::map.destination(team)==j.cap);
-            e.v.origin=home;scan(team);assert(fg5::waiting.dropped());
-            e.v.owner=&player;scan(team);assert(fgGraph==stable);
+            assert(!vulpine::profiles::waiting.valid() && vulpine::profiles::map.destination(team)==j.cap);
+            e.v.origin=home;scan(team);assert(vulpine::profiles::waiting.dropped());
+            e.v.owner=&player;scan(team);assert(vulpineGraphRevision==stable);
             e.v.owner=nullptr;e.v.effects=EF_NODRAW;
         }
     }
     // Joining mid-round must also work if the home item is already held.
     VulpineMapStart();items[1].v.owner=&player;scan(1);
-    assert(currentPhase==1 && VulpineAttacker()==1 && fg5::map.destination(1)==generated.objectives[1].cap);
-    pickupInfo::used=0;fg5::carried[0]=fg5::carried[1]={};fg5::waiting={};
+    assert(currentPhase==1 && VulpineAttacker()==1 && vulpine::profiles::map.destination(1)==generated.objectives[1].cap);
+    pickupInfo::used=0;vulpine::profiles::carried[0]=vulpine::profiles::carried[1]={};vulpine::profiles::waiting={};
     std::cout<<"Continuous flag relay, cached navigation, "<<routes<<" spawn routes, role swaps, and mid-round pickup passed.\n";
 }
 int main(int argc, char **argv) {
@@ -327,7 +327,7 @@ int main(int argc, char **argv) {
     setup();
     assert(!vulpine::validName("../somepath") && !vulpine::validName("a/b") && !vulpine::validName("") &&
            vulpine::validName("tfc_2"));
-    exercise("floodgate_b3", argv[2], argv[3]);
+    exercise(VULPINE_DAM_MAP, argv[2], argv[3]);
     exercise("dustbowl", argv[4], argv[5]);
     if(argc>6){
         resetName("copper");bsp=readAll(argv[6]);VulpineMapStart();
@@ -340,7 +340,7 @@ int main(int argc, char **argv) {
                 auto j=generated.objectives[i];
                 for(auto s:generated.starts)if(s.group==j.group && s.team>=0){
                     VulpineSpawn(s.team^team,waypoints[s.index].origin);
-                    assert(fg5::available() && fg5::map.attacker==team && currentPhase==i);
+                    assert(vulpine::profiles::available() && vulpine::profiles::map.attacker==team && currentPhase==i);
                     int tm=s.team^team;
                     route(s.index,s.team?generated.nodes[j.cap].links[0]:j.flag,tm);
                     route(j.flag,j.cap,team);

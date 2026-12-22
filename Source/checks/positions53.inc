@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// FG5.3. Repeat one real landing from different approaches, headings and
+// Repeat one real landing from different approaches, headings and
 // spawn times. The destination and the path used to get there are distinct.
 {
     const int node=std::array<int,3>{90,244,478}[stage];
