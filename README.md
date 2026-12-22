@@ -1,6 +1,6 @@
 # Vulpine 1.0.1
 
-Team Fortress Classic · Windows x86 · Metamod server plugin  
+Team Fortress Classic · Windows and Linux (x86) · Metamod server plugin<br>
 December 21, 2026
 
 Vulpine brings a new approach to bot intelligence in Team Fortress Classic. Built on the foundations of FoXBot, it combines map awareness, class strategy, and real-time decision-making to create more inventive, responsive opponents and teammates.
@@ -43,9 +43,22 @@ All movement, aiming, weapon usage, and special maneuvers are executed through n
 
 ## Play
 
-[Download Vulpine-1.0.1.zip](./Vulpine-1.0.1.zip?raw=true) · [Setup and rollback guide](./README.txt) · [DLL checksum](./SHA256SUMS.txt)
+[Download Vulpine-1.0.1.zip](./Vulpine-1.0.1.zip?raw=true) · [Setup and rollback guide](./README.txt) · [SHA-256 checksums](./SHA256SUMS.txt)
 
-The plugin runs on the host. For a fresh installation, start with Metamod and the data files from the [latest FoXBot release on GitHub](https://github.com/APGRoboCop/foxbot/releases). If you already use Vulpine, stop the server before replacing [vulpine.dll](./Install/addons/vulpine/vulpine.dll).
+The ZIP includes native **Windows** and **Linux** plugins. Both use the same bot logic, configuration, and waypoint formats. Only the server host needs Vulpine. Players can join from either platform.
+
+For a new installation, set up Metamod and the data files from the [latest FoXBot release on GitHub](https://github.com/APGRoboCop/foxbot/releases). Keep your existing FoXBot data if you already have it.
+
+Stop the server. Copy the file for your server into `tfc/addons/vulpine/`, then replace the FoXBot entry in `tfc/addons/metamod/plugins.ini` with the matching line.
+
+| Server | Plugin | Metamod entry |
+| --- | --- | --- |
+| Windows x86 | [vulpine.dll](./Install/addons/vulpine/vulpine.dll) | `win32 addons/vulpine/vulpine.dll` |
+| Linux x86 | [vulpine.so](./Install/addons/vulpine/vulpine.so) | `linux addons/vulpine/vulpine.so` |
+
+Both plugins target 32-bit GoldSrc with SSE2. Linux hosts need the 32-bit glibc runtime (2.27 or newer), including on x86-64. See the [setup guide](./README.txt) for file permissions, checksums, and first-time setup.
+
+Start the server, load a map, and run `meta list` in the server console. Look for **Vulpine**, **v1.0.1**, and **RUN**. Enable only one bot plugin.
 
 ## Source
 

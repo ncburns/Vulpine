@@ -1,0 +1,15 @@
+/* Keep game callbacks and the static C++ runtime local to this plugin. */
+{
+    global:
+        GiveFnptrsToDll;
+        Meta_Init;
+        Meta_Query;
+        Meta_Attach;
+        Meta_Detach;
+        GetEntityAPI;
+        GetEntityAPI_Post;
+        GetEngineFunctions;
+        GetEngineFunctions_Post;
+        GetNewDLLFunctions;
+    local: *;
+};

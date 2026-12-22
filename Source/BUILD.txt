@@ -1,24 +1,58 @@
 VULPINE 1.0.1
-Windows x86 server plugin for Team Fortress Classic
+Windows and Linux x86 server plugins for Team Fortress Classic
 December 21, 2026
 
 Project direction, gameplay design, and playtesting by Nick Burns (c99).
 See CREDITS.txt for the FoXBot contributors and COPYING for the license.
 
 
-BUILD THE WINDOWS PLUGIN
+BUILD FROM SOURCE
 
-Use GNU Make, the i686 MinGW-w64 GCC and G++ compilers with POSIX
-threads, and the matching binutils, including windres. The build uses
-C++17 and targets 32-bit Windows with SSE2.
+Both targets compile the same C and C++ gameplay files in plugin/.
+Use GNU Make and run the commands below from the Source directory.
+The commands target 32-bit GoldSrc with SSE2. The public Metamod
+interface and the version number are the same on both platforms.
 
-From a clean Source directory, run
+
+LINUX
+
+Use GCC and G++ 10 or newer, GNU binutils, and 32-bit development
+libraries. On Debian or Ubuntu amd64, install build-essential and
+g++-multilib. Run the following commands on a host that can execute
+32-bit x86 programs.
+
+    make -C plugin -j4
+    make -C plugin check
+
+The output is plugin/vulpine.so. The linker includes libstdc++ and
+libgcc in the plugin. The packaged binary uses 32-bit glibc 2.27 or
+newer. A local build can require a later glibc if you compile it on
+a newer system. For older servers, build against a compatible sysroot.
+
+The check loads the compiled plugin in a temporary directory, verifies
+its identity, binds the Metamod callbacks, and tests startup, map
+lookup, and shutdown using stand-ins for the host and game. It needs
+no installed game or maps. Use make -C plugin clean to remove the
+Linux build products.
+
+
+WINDOWS
+
+Use the i686 MinGW-w64 GCC and G++ compilers with POSIX threads and
+the matching binutils, including windres. From a clean source tree, run
 
     make -C plugin -f ../build.mk -j4
 
-The build creates plugin/vulpine.dll. Stop the server before copying
-the DLL to tfc\addons\vulpine. See the package README.txt for setup
-and rollback instructions.
+The output is plugin/vulpine.dll.
+
+
+INSTALLATION
+
+Stop the server before copying the appropriate binary into
+tfc/addons/vulpine/. Follow README.txt in the package root for the
+Metamod entry, installation checks, and rollback. SHA256SUMS.txt
+covers the distributed binaries. Local build hashes can vary with
+the toolchain.
 
 
 OFFLINE CHECKS

@@ -1,5 +1,5 @@
 VULPINE 1.0.1
-Team Fortress Classic | Windows x86 | Metamod server plugin
+Team Fortress Classic | Windows and Linux (x86) | Metamod server plugin
 December 21, 2026
 
 Project direction, gameplay design, and playtesting by Nick Burns (c99)
@@ -95,55 +95,121 @@ All movement, aiming, weapon usage, and special maneuvers are executed
 through normal player inputs and governed by the game's physics.
 
 
-SETUP FOR AN EXISTING FOXBOT INSTALLATION
+CHOOSE YOUR SERVER
 
-1. Exit TFC and stop the server. Back up your current bot DLL and
-   tfc\addons\metamod\plugins.ini. Leave the other files in place.
+The ZIP includes native plugins for Windows and Linux. Both use the
+same bot logic, configuration, and waypoint formats. Choose the file
+for the computer hosting the game. Players joining a server need
+nothing extra.
 
-2. Copy the vulpine folder from Install\addons into tfc\addons.
-   Check that the file is here.
+   Windows    Install/addons/vulpine/vulpine.dll
+   Linux      Install/addons/vulpine/vulpine.so
 
-       tfc\addons\vulpine\vulpine.dll
+Both plugins run inside 32-bit GoldSrc with SSE2. On Linux, use the
+32-bit x86 version of Metamod and a 32-bit glibc runtime, version 2.27
+or newer. This also applies to x86-64 hosts. On Debian or Ubuntu amd64,
+the libc6-i386 package supplies the runtime. The server may already
+have it installed.
 
-3. Open tfc\addons\metamod\plugins.ini. Replace the active Windows
-   FoXBot plugin line with the following line. Keep other plugins intact.
 
-       win32 addons\vulpine\vulpine.dll
+VERIFY THE DOWNLOAD
 
-   Only one bot plugin should be enabled. If Vulpine is already listed,
-   replace its DLL and keep the one existing entry.
+Extract the entire ZIP first. SHA256SUMS.txt lists both plugin hashes.
+Run these commands from the folder that contains SHA256SUMS.txt.
 
-4. Start TFC, load a map, and enter meta list in the server console.
-   Look for Vulpine, version 1.0.1, with status RUN. Check that the old
-   bot plugin is absent from the running list.
+On Linux, check both files. Each line should end in OK.
 
-Metamod loads the DLL on the host. Keep your maps, liblist.gam, scripts,
-waypoints, and FoXBot data folders as they are. Clients need no plugin.
-You can skip the Source folder during setup. To build the plugin
-yourself, see Source\BUILD.txt.
+   sha256sum -c SHA256SUMS.txt
+
+On Windows, run this in PowerShell and compare the DLL hash to the
+vulpine.dll line in SHA256SUMS.txt. Letter case does not matter.
+
+   (Get-FileHash .\Install\addons\vulpine\vulpine.dll -Algorithm SHA256).Hash
+
+If a hash differs, download a fresh copy before installing.
 
 
 FIRST-TIME SETUP
 
-Vulpine requires a 32-bit Windows TFC server or local game, Metamod,
-and FoXBot data files. For the latest version of FoXBot, visit the
-project's GitHub releases page.
+If FoXBot already works on your server, go to INSTALL OR UPDATE.
+Otherwise, install Metamod for your server and the FoXBot data files
+from the latest FoXBot release on GitHub.
 
    https://github.com/APGRoboCop/foxbot/releases
 
-If you're starting fresh, install Metamod and the FoXBot data files
-first. Then follow the setup steps above and enable only Vulpine.
+Keep the FoXBot data under tfc/addons/foxbot/tfc/. Check that this
+folder contains foxbot.cfg, the bot names, and the chat files. Keep
+any existing scripts, custom settings, and waypoints. For quiet bot
+chat, set bot_chat 0 in foxbot.cfg.
 
-The usual configuration file is tfc\addons\foxbot\tfc\foxbot.cfg.
-Vulpine reads the configuration and supported waypoint files directly.
-If you already use FoXBot, keep your working files. Custom settings
-and scripts can vary. For quiet bot chat, set bot_chat 0 in that file.
+In tfc/liblist.gam, the active game library for the host platform
+must point to Metamod. Common paths are shown below. Match the actual
+name of your installed Metamod file. If Metamod already works, keep
+that configuration.
+
+   Windows    gamedll "addons\metamod\dlls\metamod.dll"
+   Linux      gamedll_linux "addons/metamod/dlls/metamod.so"
+
+Metamod loads Vulpine through plugins.ini. You can skip the Source
+folder during installation. For build instructions, see Source/BUILD.txt.
+
+
+INSTALL OR UPDATE
+
+1. Exit the local game or stop the server. Back up your current bot
+   plugin and tfc/addons/metamod/plugins.ini. Keep the rest of your
+   installation in place.
+
+2. Create tfc/addons/vulpine/ if needed. Copy just the plugin for your
+   server from the ZIP's Install/addons/vulpine/ folder.
+
+   Windows
+       tfc\addons\vulpine\vulpine.dll
+
+   Linux
+       tfc/addons/vulpine/vulpine.so
+
+   On Linux, you can copy the file and create the folder in one step.
+   Set HLDS to the directory containing tfc, then run these commands
+   from the extracted ZIP folder.
+
+       HLDS=/path/to/hlds
+       install -D -m 755 Install/addons/vulpine/vulpine.so \
+           "$HLDS/tfc/addons/vulpine/vulpine.so"
+
+   Linux paths are case-sensitive. Keep the directory names lowercase.
+   The server account needs read access to the plugin and data, plus
+   write access to the waypoints folder to save navigation caches.
+
+3. Open tfc/addons/metamod/plugins.ini. Replace the active FoXBot
+   entry for your server with the matching line below. If this is a
+   new installation, add the line. Leave unrelated plugins intact.
+
+   Windows
+       win32 addons/vulpine/vulpine.dll
+
+   Linux
+       linux addons/vulpine/vulpine.so
+
+   Enable only one bot plugin. If Vulpine is already listed with the
+   correct path, keep that single entry. For example, on Linux remove
+   or comment out the old linux addons/foxbot/foxbot.so line.
+
+4. Start the server from the directory containing tfc so Vulpine can
+   find its data. Load a map and run meta list in the server console.
+   Check for Vulpine, version 1.0.1, with status RUN. The original
+   FoXBot plugin should be absent from the running list.
+
+   If the status is badf, run meta info followed by the plugin number.
+   Check the pathname against the installed file, including its case.
+   On Linux, check that the 32-bit runtime is installed. Restart the
+   server after changing the plugin or its entry.
 
 
 MAP SUPPORT
 
 Vulpine checks the active FoXBot waypoints folder on each map load.
-The usual location is tfc\addons\foxbot\tfc\waypoints.
+The usual location is tfc/addons/foxbot/tfc/waypoints.
 
    <map>.fwp    FoXBot waypoint formats 4 and 5
    <map>.wpt    HPB_bot waypoint format 5
@@ -177,13 +243,13 @@ rulesets, bots may navigate and fight without completing the objective.
 
 ROLLBACK
 
-Stop the server. Restore the saved plugins.ini and the previous bot DLL
-if necessary, then restart. Verify the previous plugin with meta list.
+Stop the server. Restore the saved plugins.ini and the previous bot
+plugin if needed. Restart and verify the active plugin with meta list.
 The old plugin ignores Vulpine's separate navigation cache.
 
 
 CREDITS AND LICENSE
 
 Vulpine is an unofficial Team Fortress Classic project based on FoXBot.
-See Source\CREDITS.txt for the original contributors and Source\COPYING
+See Source/CREDITS.txt for the original contributors and Source/COPYING
 for the GNU General Public License.

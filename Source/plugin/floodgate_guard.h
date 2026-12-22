@@ -1832,7 +1832,7 @@ inline Vector station(int id,int attempt,Vector dir){
         // keeping the low firing line above the angled sill at Y -2984.
         constexpr int centers[][2]={{2624,-3070},{2586,-3071},{2662,-3073},{2608,-3075},{2644,-3077}};
         const auto& c=centers[std::clamp(attempt,0,4)];
-        const Vector gun(float(c[0]),float(c[1]),waypoints[638].origin.z);
+        const Vector gun{float(c[0]),float(c[1]),waypoints[638].origin.z};
         return gun-spillwayAim()*64;
     }
     if(spillGuard(id))return waypoints[id].origin+finalShift(id,dir);

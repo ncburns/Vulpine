@@ -1,1 +1,2 @@
 b78905b4a7196ed6e8f1c05e4657967ff04cf6b56e42600a51d9e5787ffce48c  Install/addons/vulpine/vulpine.dll
+dfb40d230e5d1d3fa372b466df2def499b6de2e136d893fa27694448d3f1d9de  Install/addons/vulpine/vulpine.so
