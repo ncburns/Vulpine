@@ -1,4 +1,4 @@
-Vulpine 1.0.1 documentation | December 21, 2026
+FoXBot reference | December 21, 2026
 
 For the latest version of FoXBot, visit the project's GitHub releases page.
 https://github.com/APGRoboCop/foxbot/releases

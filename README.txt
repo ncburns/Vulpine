@@ -54,7 +54,8 @@ SETUP FOR AN EXISTING FOXBOT INSTALLATION
 
 Metamod loads the DLL on the host. Keep your maps, liblist.gam, scripts,
 waypoints, and FoXBot data folders as they are. Clients need no plugin.
-The Source folder is for developers.
+You can skip the Source folder during setup. To build the plugin
+yourself, see Source\BUILD.txt.
 
 
 FIRST-TIME SETUP
@@ -94,9 +95,10 @@ load may take longer. When possible, it saves a separate .vnav cache.
 It can still run from memory if the cache folder is read-only.
 
 Vulpine checks the map contents and cache version before reuse. Add a
-handmade waypoint file and reload the map to switch to it. You can leave the
-cache alone. To force a fresh scan on a map without waypoints, close
-the game, remove only that map's .vnav file, and reload the map.
+handmade waypoint file and reload the map to switch to it. You can
+leave the cache in place. To force a fresh scan on a map without
+waypoints, close the game, remove only that map's .vnav file, and
+reload the map.
 
 On maps with linked objectives, Vulpine follows the active flag, capture
 events, and team spawns to identify the next point for both teams.
@@ -106,7 +108,6 @@ Keep handmade routes and scripts when available. They can specify
 special jumps, moving platforms, timed gates, alternate routes, and
 custom objectives that geometry alone cannot explain. On unfamiliar
 rulesets, bots may navigate and fight without completing the objective.
-A connected route still needs testing with players and moving obstacles.
 
 
 ROLLBACK
@@ -118,6 +119,6 @@ The old plugin ignores Vulpine's separate navigation cache.
 
 CREDITS AND LICENSE
 
-Vulpine is an unofficial project for TFC. Original FoXBot credits are
-in Source\plugin\Readme.txt. See Source\COPYING for the GPL and
-Source\BUILD.txt for source details, prerequisites, and offline checks.
+Vulpine is an unofficial Team Fortress Classic project based on FoXBot.
+See Source\CREDITS.txt for the original contributors and Source\COPYING
+for the GNU General Public License.

@@ -1,0 +1,46 @@
+VULPINE 1.0.1
+December 21, 2026
+
+Project direction, gameplay design, and playtesting by Nick Burns (c99).
+
+Vulpine is an unofficial Team Fortress Classic project based on FoXBot
+by Tom Simpson and the FoXBot contributors. FoXBot was built on Botman's
+HPB Bot source code.
+
+For the latest version of FoXBot, visit the project's GitHub releases page.
+https://github.com/APGRoboCop/foxbot/releases
+
+
+ORIGINAL FOXBOT DEVELOPERS
+
+Tom, Aka RedFox
+Jordan, Aka FURY
+Jeremy, Aka DrEvil
+Paul, Aka GoaT_RopeR
+Grubber
+Yuraj
+Victor
+JASMINE
+Richard, Aka Zybby
+
+
+SPECIAL THANKS
+
+RoboCop
+Koala
+Safety1st
+Arkshine
+Globoss
+pizzahut
+jeefo
+RussiaTails
+HeteroChromia
+Cheeseh
+White Bishop
+
+
+LICENSE
+
+Vulpine and FoXBot are licensed under the GNU General Public License,
+version 2 or later. See COPYING for the license text. The SDK headers,
+Metamod, and other bundled components retain their original notices.

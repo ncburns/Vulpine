@@ -13,12 +13,12 @@ Vulpine uses existing FoXBot waypoints when available. On maps without waypoint 
 
 The plugin runs on the host. For a fresh installation, start with Metamod and the data files from the [latest FoXBot release on GitHub](https://github.com/APGRoboCop/foxbot/releases). If you already use Vulpine, stop the server before replacing [vulpine.dll](./Install/addons/vulpine/vulpine.dll).
 
-## Build and test
+## Source
 
-The [build guide](./Source/BUILD.txt) covers the compiler, plugin architecture, and offline checks. Browse the [plugin source](./Source/plugin/) or the [test suite](./Source/checks/).
+[Build guide](./Source/BUILD.txt) · [Plugin source](./Source/plugin/) · [Tests](./Source/checks/)
 
 ## Credits
 
-Project direction, gameplay design, and playtesting by **Nick Burns (c99)**. Based on FoXBot by Tom Simpson and the [FoXBot contributors](./Source/plugin/Readme.txt).
+Project direction, gameplay design, and playtesting by **Nick Burns (c99)**. Based on FoXBot by Tom Simpson and the [FoXBot contributors](./Source/CREDITS.txt).
 
 Vulpine and FoXBot are licensed under the [GNU GPL v2 or later](./Source/COPYING). Bundled components retain their original notices.
