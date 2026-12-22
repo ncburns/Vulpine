@@ -1,0 +1,105 @@
+VULPINE 1.0.1
+Windows x86 server plugin for Team Fortress Classic
+December 21, 2026
+
+Project direction, gameplay design, and playtesting by Nick Burns (c99).
+This is an unofficial derivative of FoXBot by Tom Simpson and contributors.
+The original credits and project notes are in plugin/Readme.txt.
+Additional original documents in plugin belong to their respective authors.
+
+For the latest version of FoXBot, visit the project's GitHub releases page.
+https://github.com/APGRoboCop/foxbot/releases
+
+Build Vulpine with the source in this package. Its setup depends on
+supported data files, with no requirement for a specific FoXBot release.
+Version numbers in the original FoXBot documents describe its history.
+
+Vulpine and FoXBot are licensed under GPL version 2 or later. See COPYING.
+Bundled SDK headers, Metamod, and other components retain their respective
+copyright and license notices. No game binaries or maps are distributed.
+
+
+BUILD
+
+Use GNU make, i686 MinGW-w64 GCC/G++ with POSIX threads, and the matching
+i686 binutils including windres. The Windows build uses C++17, SSE2, and
+static GCC and C++ runtimes. From a clean Source directory, run
+
+    make -C plugin -f ../build.mk -j4
+
+Use the resulting plugin/vulpine.dll with Metamod. This build keeps the
+GoldSrc GiveFnptrsToDll export at ordinal 1. Use the build file above
+for Vulpine. The FoXBot source tree contains other upstream build files.
+
+
+ARCHITECTURE
+
+The module in plugin/vulpine_server.inc connects the waypoint loader to
+the map compiler in plugin/vulpine_nav.cpp. The original loader has first
+access to the configured FoXBot folder. Automatic generation requires both
+authored file types to be absent. The compiler reads GoldSrc version 30
+collision data. A private cache stores its graph and map fingerprint.
+Cache and generated experience files use separate names.
+
+The compiler samples player hull clearance and floor support, connects
+walkable segments, preserves routes between known sites, and selects
+additional branches within the engine's waypoint limit. It identifies
+common attack and defend stages from linked flag and cap entities and
+updates roles from team spawn groups or the active flag when players
+stay on the map between captures. Unrecognized objective logic can
+limit support to navigation and combat.
+
+Existing gameplay modules share the same waypoint and class interfaces.
+Specialized map logic can depend on the original waypoint layout. Keep
+authored files for those maps. The generated graph is a fallback.
+
+
+OFFLINE CHECKS
+
+Run from Source with Bash, Python 3, and native Linux g++ with C++17.
+Supply your own test inputs. The tests use temporary directories and
+simulated engine calls. They cannot reproduce live server physics.
+
+    bash checks/navigation.sh floodgate_b3.bsp floodgate_b3.fwp dustbowl.bsp dustbowl.fwp copper.bsp asti_r.bsp
+
+This runs the server's map-start loader against the supplied maps,
+temporary copies of the authored waypoint files, and synthetic fixtures.
+Append troy2.bsp, oasis_b4.bsp, and sectionattack_l.bsp in that order
+to check mirrored courses, moving floors, team barriers, respawns, and
+side changes. The loader runs each course with fresh and cached routes.
+
+    bash checks/run.sh Floodgate-B3-Local-Practice.zip floodgate_b3.fwp foxbot-release.zip dustbowl.bsp dustbowl.fwp copper.bsp asti_r.bsp ostargh.bsp
+
+The gameplay suite uses the practice map archive and matching 916-node
+waypoint graph, the stock FoXBot distribution, and Dustbowl's 713-node
+graph. The number of waypoint files varies by distribution. The suite
+also exercises selected maps with route matrices. For sanitizer checks, set
+
+    export SANITIZE=1 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1
+
+The Dustbowl checks use its BSP and authored routes. They test access
+from Red spawn, standing clearance, gate sightlines, rotation, and
+fallback after gun loss. The third stage checks both window routes,
+including a teammate occupying the preferred booth. The 2fort checks
+use the original waypoint file with simulated flag room geometry.
+
+The optional Copper, asti_r, and Ostargh inputs exercise maps without
+waypoints. Copper and Ostargh cover spawn banks, team swaps, timed
+gates, and retreat paths. Copper also tests build sites near metal,
+pipe traps, cover, jumps, and landings. The asti_r checks follow
+the flag between successive captures without a player reset. The stock
+Avanti checks exercise scripted stages with the original waypoints.
+Use a live server to verify physics and timing.
+
+These SHA-256 values identify the inputs used for one test run. The
+FoXBot archive here is a test fixture. Other releases may contain
+different maps or routes.
+
+a66989ca405c90cb1ade68afca8b8b2debbef87fafe1d2c01f5f47aeb3754509  Floodgate-B3-Local-Practice.zip
+bcac26331674c5c32d9b8758d4c0feb0dc125fc586efca6dae690a062180b05d  floodgate_b3.fwp
+4474e27fb91f1a0ce2c1dcace7b4a819bb923f9537f12c8d9225cc4cc4720889  foxbot-release.zip
+6521402fb9b5494160bf70efe98632491d8d37d240ef919469a0d57b009e3333  dustbowl.bsp
+3948274845a569ede0f7a15d2fdc3147e3c095e3731783f70f8667bf17aabdc2  dustbowl.fwp
+9e6d999c78ef067619dbc50e53c0ca8b068093bffdff65871ce62684994604d1  copper.bsp
+3919dd7cc9413d833bb5b54accc2769af4e49cf7aadd1b347a8db045e634f8e3  asti_r.bsp
+7ea1e38e748929bc87eb8ae936ea4dc7899050440346469ed9a3ff1e8c813951  ostargh.bsp

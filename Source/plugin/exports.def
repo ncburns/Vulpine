@@ -1,0 +1,4 @@
+; Vulpine 1.0.1, 2026-12-20. Preserve the engine entry at ordinal 1.
+LIBRARY vulpine
+EXPORTS
+    GiveFnptrsToDll=GiveFnptrsToDll@8 @1
