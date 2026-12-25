@@ -3,7 +3,7 @@
 Team Fortress Classic · Windows and Linux (x86) · Metamod server plugin<br>
 December 21, 2026
 
-Vulpine brings a new approach to bot intelligence in Team Fortress Classic. Built on the foundations of FoXBot, it combines map awareness, class strategy, and real-time decision-making to create more inventive, responsive opponents and teammates.
+Vulpine enhances FoXBot for Team Fortress Classic. It builds on FoXBot’s bot system, adding smarter movement, class tactics, and team coordination while keeping your existing bot names, skill settings, and other FoXBot configuration intact.
 
 Vulpine uses existing FoXBot waypoints when available. On maps without waypoint files, it can generate routes from the map geometry, identify objectives, and save navigation data for future matches.
 
@@ -61,6 +61,13 @@ Both plugins target 32-bit GoldSrc with SSE2. Linux hosts need the 32-bit glibc 
 Start the server, load a map, and run `meta list` in the server console. Look for **Vulpine**, **v1.0.1**, and **RUN**. Enable only one bot plugin.
 
 ## FAQ
+
+<details>
+<summary><strong>Does Vulpine replace FoXBot?</strong></summary>
+
+Only the plugin that Metamod loads. Vulpine includes the FoXBot code it builds on and reads your existing `foxbot.cfg`, bot names, chat files, and waypoints. Keep your FoXBot data folder and switch the FoXBot entry in `plugins.ini` to Vulpine. Run only Vulpine. There’s no need to set up your bots again.
+
+</details>
 
 <details>
 <summary><strong>Does Vulpine support every map?</strong></summary>
