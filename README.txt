@@ -8,10 +8,10 @@ Based on FoXBot by Tom Simpson and the FoXBot contributors
 
 WHAT IT DOES
 
-Vulpine brings a new approach to bot intelligence in Team Fortress
-Classic. Built on the foundations of FoXBot, it combines map awareness,
-class strategy, and real-time decision-making to create more inventive,
-responsive opponents and teammates.
+Vulpine enhances FoXBot for Team Fortress Classic. It builds on
+FoXBot’s bot system, adding smarter movement, class tactics, and
+team coordination while keeping your existing bot names, skill
+settings, and other FoXBot configuration intact.
 
 Vulpine also supports maps with no existing waypoint files. It can
 generate routes directly from the map, look for objectives, and save
