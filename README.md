@@ -34,15 +34,15 @@ Bots anticipate hazards, evade grenades and detpacks, navigate around players an
 
 ### Map awareness and navigation
 
-Vulpine uses existing FoXBot waypoints first. On maps without waypoint files, it can find walkable surfaces, stairs, ramps, ladders, spawns and objectives in the map geometry. It can cache these routes for later matches. Handmade routes and scripts remain useful for special objectives and moving platforms.
+Vulpine uses existing FoXBot waypoints first. On maps without waypoint files, it can find walkable surfaces, stairs, ramps, ladders, spawns, and objectives in the map geometry. It can cache these routes for later matches. Handmade routes and scripts remain useful for special objectives and moving platforms.
 
 ### Shared team intelligence
 
-A bot that spots a sentry can warn teammates before they turn the same corner. Carriers weigh the risk of another attempt against alternate routes, a timed tunnel or a jump. Reports expire as the fight moves on. A destroyed sentry or a new objective clears the old threat.
+A bot that spots a sentry can warn teammates before they turn the same corner. Carriers weigh the risk of another attempt against alternate routes, a timed tunnel, or a jump. Reports expire as the fight moves on. A destroyed sentry or a new objective clears the old threat.
 
 ### Movement and combat
 
-Bots check speed, headroom, hazards and landing space before trying rocket, concussion or frag jumps. On open ground they can bunnyhop, steer in the air and pass slower teammates. In tight spaces they slow down to line up a shot or reach a ladder.
+Bots check speed, headroom, hazards, and landing space before trying rocket, concussion, or frag jumps. On open ground they can bunnyhop, steer in the air, and pass slower teammates. In tight spaces they slow down to line up a shot or reach a ladder.
 
 ### Class tactics
 
@@ -50,13 +50,13 @@ Engineers give their own sentry priority and can repair a teammate's equipment w
 
 ### Getting a pipe launch
 
-With friendly fire off, carry the Blue flag toward a friendly Demoman's settled pipes. **Run toward the capture point and tap jump as you cross the pipes.** Keep steering toward the landing. The Demoman checks your direction, waits for you to rise and can hold fire if someone is too close or the path is unsafe.
+With friendly fire off, carry the Blue flag toward a friendly Demoman's settled pipes. **Run toward the capture point and tap jump as you cross the pipes.** Keep steering toward the landing. The Demoman checks your direction, waits for you to rise, and can hold fire if someone is too close or the path is unsafe.
 
 ## Play
 
-Only the server host needs Vulpine. The ZIP includes both native plugins, the setup guide, the changelog and the source.
+Only the server host needs Vulpine. The ZIP includes both native plugins, the setup guide, the changelog, and the source.
 
-**Already using Vulpine?** Stop the server, replace the plugin in `tfc/addons/vulpine/` for your platform and restart. Keep your current Metamod entry, FoXBot data and settings.
+**Already using Vulpine?** Stop the server, replace the plugin in `tfc/addons/vulpine/` for your platform, and restart. Keep your current Metamod entry, FoXBot data, and settings.
 
 **Using FoXBot or starting fresh?** Keep your existing FoXBot data or install Metamod and the [FoXBot data files](https://github.com/APGRoboCop/foxbot/releases). Copy the matching plugin to `tfc/addons/vulpine/` and replace the FoXBot entry in `tfc/addons/metamod/plugins.ini` with one line from the table.
 
@@ -109,7 +109,9 @@ No. Everything from neural network calculations and predictive physics to automa
 <details>
 <summary><strong>How extensively has Vulpine been tested?</strong></summary>
 
-The 1.0.2 map and decision checks passed on Dustbowl and Floodgate B4 with their FoXBot waypoints. The checks cover gate timing, class assignments, resupply, route choices and jump planning. The Linux x86 plugin also passed startup and shutdown checks. These tests exercise bot decisions. Actual landings and match results depend on the map, players and server physics.
+**Hands-on server testing.** We ran Vulpine 1.0.2 on a dedicated Linux server with bots on both teams. We reviewed game logs to see how bots moved, fought, and worked together. After adjusting their behavior, we repeated the same scenarios to check the results.
+
+**Automated checks.** We tested route selection, class assignments, resupply decisions, and jump planning on stock and custom maps. We also tested automatic waypoint generation and verified that the Linux plugin loads and shuts down cleanly. In live play, jump results can vary with terrain, timing, and server settings.
 
 </details>
 

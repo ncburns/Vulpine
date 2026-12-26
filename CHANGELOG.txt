@@ -2,7 +2,7 @@ VULPINE 1.0.2
 Team Fortress Classic | Windows and Linux x86 | December 26, 2026
 
 Vulpine enhances FoXBot. Existing bot names, skill levels, chat files,
-waypoints and configuration carry over. If you already run Vulpine,
+waypoints, and configuration carry over. If you already run Vulpine,
 replace the plugin for your platform and restart the server.
 
 
@@ -16,7 +16,7 @@ TEAMWORK AND ROUTE CHOICES
   is present before going to its stand.
 - Carriers can use timed tunnels once they open. On recognized
   three-stage maps with no bypass cue, Blue can coordinate pushes
-  at 7, 15 and 21 minutes, subject to gate timing.
+  at 7, 15, and 21 minutes, subject to gate timing.
 - Red defenders give Demomen room to plant and hold the gate through
   the first fight. They can follow a carrier around a corner after
   briefly losing sight of them.
@@ -27,34 +27,34 @@ TEAMWORK AND ROUTE CHOICES
 MOVEMENT AND RESUPPLY
 
 - Both teams favor bunnyhopping on clear runs when enabled. Bots
-  steer in the air, recover from missed ladders and slow down for
+  steer in the air, recover from missed ladders, and slow down for
   precise movement. Faster bots can pass slower teammates.
-- Bots make room around players, dispensers and other buildings.
-  They check for hazardous liquids, exposed edges and moving hazards.
+- Bots make room around players, dispensers, and other buildings.
+  They check for hazardous liquids, exposed edges, and moving hazards.
 - All nine combat classes can seek ammo for an empty primary weapon,
-  use a loaded backup and return to their assignment after resupply.
+  use a loaded backup, and return to their assignment after resupply.
   A routine reload no longer sends a bot away from its post.
 - Bots can collect needed supplies along their route. Guards can
   visit a nearby bag and return. Teammates leave reserved supplies
   and Engineer metal bags alone.
 - Bots can use several teleporter entrances, switch when a pad is
-  busy and retry a failed route without ruling out the other pads.
+  busy, and retry a failed route without ruling out the other pads.
 
 
 JUMPS AND PIPE LAUNCHES
 
 - Blue Demomen can prepare two or three pipes ahead of a flag runner,
-  wait in cover and signal when the launch is ready. A nearby human
+  wait in cover, and signal when the launch is ready. A nearby human
   carrier gets priority with friendly fire off. Run toward the cap
   and tap jump as you cross the pipes.
-- Demomen check the settled pipes, the runner's movement and nearby
+- Demomen check the settled pipes, the runner's movement, and nearby
   players before firing. They can hold the setup through distant
   combat and move on if the site becomes unsafe.
 - Bots can choose launch sites on unfamiliar maps, compare pipe
-  counts and remember successful landings across matches. If the
+  counts, and remember successful landings across matches. If the
   server cannot save, learning continues for the current map.
-- Rocket, concussion and frag jumps account for speed, timing,
-  overhead clearance and the landing. Soldiers can combine a rocket
+- Rocket, concussion, and frag jumps account for speed, timing,
+  overhead clearance, and the landing. Soldiers can combine a rocket
   and a frag on longer jumps or use a handheld frag when out of
   rockets. Carriers can steer through a turn when both paths clear.
 
@@ -64,9 +64,9 @@ CLASS TACTICS
 Engineer
 
 - Engineers divide opening positions. When Red loses a gate sentry,
-  its owner can fall back, safely detonate the old dispenser and
+  its owner can fall back, safely detonate the old dispenser, and
   rebuild near the new gun.
-- Engineers seek nearby metal, line up wrench swings and take cover
+- Engineers seek nearby metal, line up wrench swings, and take cover
   behind their sentries. They can repair a teammate's equipment
   within reach while keeping their own gun supplied and healthy.
 - Red Engineers check for a way out when placing dispensers on
@@ -77,7 +77,7 @@ Engineer
 Demoman
 
 - Red Demomen divide gate assignments, check slopes before laying
-  pipes and crouch in cover while guarding a trap.
+  pipes, and crouch in cover while guarding a trap.
 - Demomen use five-second detpacks on marked grates and barriers.
   Defensive assignments keep their own timing.
 
@@ -94,7 +94,7 @@ Spy
 
 - Spies disguise as classes on the opposing roster. They can keep
   moving while priming grenades and adjust the throw as they move.
-- Blue Spies prioritize known sentries, attempt follow-up throws
+- Blue Spies prioritize known sentries, attempt follow-up throws,
   and look for a gun to engage another target before trying to
   recover an exposed flag.
 
@@ -107,7 +107,7 @@ Soldier
 
 COMBAT AND COVER
 
-- Bots with suitable grenades check arcs, ledges and overhead space
+- Bots with suitable grenades check arcs, ledges, and overhead space
   before throwing at sentries. Both teams look for loose grenades
   and check their escape routes, including threats from behind.
 - Bots can attack enemy teleporter entrances and exits. Both teams

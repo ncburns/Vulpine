@@ -57,7 +57,7 @@ the toolchain.
 
 OFFLINE CHECKS
 
-Run the checks from Source with Bash, Python 3 and a native C++17
+Run the checks from Source with Bash, Python 3, and a native C++17
 compiler. Map and waypoint files are supplied separately. The scripts
 use temporary copies and leave the game installation alone.
 
@@ -69,12 +69,12 @@ with the corresponding BSPs. Supply all four paths in the order shown.
     bash checks/map_checks.sh dustbowl.bsp dustbowl.fwp floodgate_b4.bsp floodgate_b4.fwp
 
 The scenarios cover gate assignments and release, Sniper targeting,
-sentry placement, supply runs, detpacks, route selection, movement
+sentry placement, supply runs, detpacks, route selection, movement,
 and launch planning. Run as an unprivileged user to exercise the
 read-only file and directory cases for launch memory.
 
 Set VULPINE_ATTACK_TRIALS=1 before the command for an optional sweep
-of six classes on both maps. BOOST rows report attempts, plans and
+of six classes on both maps. BOOST rows report attempts, plans, and
 completed input sequences for several jump types. The fixture supplies
 initial speed and position. A completed input sequence does not
 guarantee a landing or a capture in a live game.
@@ -83,7 +83,7 @@ Navigation and cache checks
 
 Run the stock Dustbowl tests without the older dam map. They check
 automatic route generation, authored waypoint precedence, upgrades
-from version 8 caches to version 9, invalid files and stage resets.
+from version 8 caches to version 9, invalid files, and stage resets.
 
     bash checks/navigation.sh --dustbowl dustbowl.bsp dustbowl.fwp
 
@@ -101,4 +101,4 @@ the digests below. The navigation suite also needs Dustbowl.
     BSP  9a1ac657dd2b236cbdc23e90ee7fb66764f1039d8eb724f06617a64995b9520b
     FWP  bcac26331674c5c32d9b8758d4c0feb0dc125fc586efca6dae690a062180b05d
 
-Use a live server to check timing, movement and custom map behavior.
+Use a live server to check timing, movement, and custom map behavior.

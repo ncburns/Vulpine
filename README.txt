@@ -62,8 +62,8 @@ See CHANGELOG.txt for the full list of changes.
 UPGRADING FROM 1.0.1
 
 Stop the server and replace the Vulpine plugin for your platform.
-Keep your existing Metamod entry, FoXBot configuration and waypoints.
-Restart the server, load a map and run meta list. Check for Vulpine
+Keep your existing Metamod entry, FoXBot configuration, and waypoints.
+Restart the server, load a map, and run meta list. Check for Vulpine
 1.0.2 with status RUN. Players joining the server need no extra files.
 
 For a new installation, see FIRST-TIME SETUP below.
@@ -74,7 +74,7 @@ HOW IT WORKS
 Routes and objectives
 
 Vulpine uses authored FoXBot waypoints first. If a map has no waypoint
-files, it can find walkable surfaces, ladders, spawns and objectives
+files, it can find walkable surfaces, ladders, spawns, and objectives
 from the map itself and save those routes for the next match.
 
 A sentry that stops a flag run can change the next attack. Teammates
@@ -85,7 +85,7 @@ moves on. A destroyed gun or a new objective clears the old threat.
 Movement and combat
 
 Bots favor bunnyhopping on clear stretches when enabled. They check
-headroom, speed and landing space before a special jump. A Soldier
+headroom, speed, and landing space before a special jump. A Soldier
 can aim for splash damage at an opponent's feet or jump to clear
 an obstacle before firing at a sentry. A Spy can keep moving while
 priming a grenade and adjust the throw to clear a ledge.
@@ -109,7 +109,7 @@ first use. Run toward the capture point and tap jump as you cross
 the settled pipes. Keep steering toward the landing.
 
 The Demoman waits for you to rise on the launch line. He can hold
-fire if someone else is too close, the pipes roll away or the path
+fire if someone else is too close, the pipes roll away, or the path
 is unsafe. A ready launch gives a bot carrier a route to the pipes.
 
 By default, Vulpine remembers successful setups across matches.
@@ -252,7 +252,7 @@ Vulpine remembers how well Demoman-assisted pipe launches worked
 from each approach to a capture point. Only combinations with at
 least one successful landing qualify for saving. The history includes
 the pipe count and landing results. It contains no player names.
-Bots still check for threats, obstacles and a safe landing each time.
+Bots still check for threats, obstacles, and a safe landing each time.
 
 Vulpine saves history in tfc/addons/vulpine/<map>.launch and reuses
 it when the same map returns, including after a server restart.
@@ -315,8 +315,8 @@ Start the server again after correcting the path.
 
 Bots are missing their names or settings
 
-Check the FoXBot data path, the server working directory and read
-permissions. Keep your existing foxbot.cfg and name and chat files.
+Check the FoXBot data path, the server working directory, and read
+permissions. Keep your existing foxbot.cfg, name files, and chat files.
 
 Checking a jump or pipe launch
 
@@ -326,7 +326,7 @@ When you finish, enter vulpine_jump_log 0 to stop the messages.
 
 Look for [flight] plan to see the selected pipe count. A profile
 of -1 means the bot chose the launch site automatically. Flight
-messages include the player slot, target, horizontal distance
+messages include the player slot, target, horizontal distance,
 and vertical speed.
 
    Kind 0    Rocket
