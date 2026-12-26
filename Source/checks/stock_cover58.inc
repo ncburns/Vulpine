@@ -8,8 +8,8 @@ for(int team=0;team<2;team++){
     b.job[0].waypoint=0;b.job[0].phase=1;packEnt=nullptr;
     spawnAreaWP[team]=11;
     JobDetpackWaypoint(&b);
-    check(command=="+det20" && breachRequests[0].mine(&b) && b.job[0].phase==2,
-          "waypoint breaches use twenty seconds on either team");
+    check(command=="+det5" && breachRequests[0].mine(&b) && b.job[0].phase==2,
+          "waypoint breaches use five seconds on either team");
     b.f_think_time+=2.6f;
     edict_t e{};e.v.owner=&people[1];e.v.origin=wp(0)-Vector(0,0,33);
     packEnt=&e;
@@ -22,7 +22,7 @@ for(int team=0;team<2;team++){
     shut=false;
     v.origin=wp(8);b.current_wp=8;
     check(escapeDue(&b) && q.guard.player && q.cover<0 && (b.f_move_speed || b.f_side_speed) &&
-          std::fabs(q.until-b.f_think_time-20.f)<.01f,
+          q.fuse==5 && std::fabs(q.until-q.placed-8.f)<.01f,
           "keep moving when still exposed over 900 units out");
     v.origin=wp(0);b.current_wp=0;b.f_think_time+=.5f;
     flat=false;spyScene=2;

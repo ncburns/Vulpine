@@ -33,6 +33,18 @@ inline bool safePickupLeg(const bot_t* b,Vector from,Vector to){
     }
     return true;
 }
+// Do not let a generic FoXBot health, armor or ammo job park on a
+// reserved metal bag even while that pickup is recharging.
+inline bool reservedStock(const bot_t* b,int wp){
+    if(engineer(b) || !indexOK(wp))return false;
+    for(int i=0;i<pickupInfo::used;++i){
+        const auto& a=pickupInfo::records[i];
+        if(!a.metal() || !a.ent || a.ent->free || a.serial!=a.ent->serialnumber)continue;
+        Vector d=a.ent->v.origin-waypoints[wp].origin;
+        if(std::fabs(d.z)<48 && d.Length2D()<48)return true;
+    }
+    return false;
+}
 inline bool collectNearby(bot_t* b,job_struct& job,int kind){
     using namespace pickupInfo;
     const int tm=b->current_team,id=job.waypoint;
@@ -80,7 +92,7 @@ inline bool collectNearby(bot_t* b,job_struct& job,int kind){
                     const Vector delta=e->v.origin-wp;
                     if(delta.Length2D()>280 || std::fabs(delta.z)>78)continue;
                     const auto* meta=find(e);
-                    if(meta && meta->team && meta->team!=tm+1)continue;
+                    if(meta && ((meta->team && meta->team!=tm+1) || (meta->metal() && !engineer(b))))continue;
                     const char* model=e->v.model?STRING(e->v.model):"";
                     const bool pack=std::strstr(model,"pack.mdl") || std::strstr(model,"bag.mdl");
                     if(!kit && !battery && !pack && (!meta || !meta->items || !e->v.model ||

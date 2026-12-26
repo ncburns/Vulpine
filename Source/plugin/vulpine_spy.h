@@ -1,5 +1,29 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Included in namespace vulpine::ai.
+// Use actual team membership and class, never apparent model or color.
+// A player waiting to respawn remains on the roster. Recompute before
+// each command so switches and disconnects have no stale cache.
+inline unsigned enemyUniforms(const bot_t* b){
+    const int own=b->current_team;
+    if(own<0 || own>=MAX_TEAMS || !gpGlobals || !g_engfuncs.pfnPEntityOfEntIndex)return 0;
+    unsigned choices=0;
+    for(int k=1;k<=gpGlobals->maxClients;++k){
+        const auto* p=INDEXENT(k);
+        if(!p || p==b->pEdict || p->free || !(p->v.flags&(FL_CLIENT|FL_FAKECLIENT)) ||
+           (p->v.flags&(FL_SPECTATOR|FL_KILLME)))continue;
+        const int t=p->v.team-1,c=p->v.playerclass;
+        if(t<0 || t>=MAX_TEAMS || t==own || (team_allies[own]&(1<<t)))continue;
+        if(c>=TFC_CLASS_SCOUT && c<=TFC_CLASS_ENGINEER)choices|=1u<<c;
+    }
+    return choices;
+}
+inline int disguiseChoice(const bot_t* b){
+    const unsigned roster=enemyUniforms(b);
+    int pool[TFC_CLASS_ENGINEER]{},n=0;
+    for(int cls=TFC_CLASS_SCOUT;cls<=TFC_CLASS_ENGINEER;++cls)
+        if(roster&(1u<<cls))pool[n++]=cls;
+    return n?pool[n==1?0:random_long(0,n-1)]:0;
+}
 // Only use flags the stock bot has seen or been told about. An ordinary
 // map must also have identified which team can actually carry this item.
 inline bool spyPickup(const bot_t* b,const job_struct& j){
@@ -9,6 +33,7 @@ inline bool spyPickup(const bot_t* b,const job_struct& j){
     if(!f || f->free || (f->v.flags&FL_KILLME) || f->v.owner ||
        (f->v.effects&EF_NODRAW) || (f->v.origin-j.origin).Length()>48 ||
        j.f_bufferedTime+300<b->f_think_time || tm<0 || tm>1)return false;
+    if(spyYields(b,f->v.origin))return false;
     int cap=-1;
     if(usesDamLayout()){
         if(tm || !stageFlag(f))return false;

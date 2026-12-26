@@ -14,7 +14,7 @@
         std::cout<<"Carrier split "<<first<<" then "<<second<<".\n";
         check(first>=0 && second>=0 && first!=second,"alternate valid carrier approaches");
         check(route(stage,first,0)&&route(first,stage+3,0)&&route(stage,second,0)&&route(second,stage+3,0),"lane links active");
-        int launch=std::array<int,3>{114,245,514}[stage];
+        int launch=std::array<int,3>{130,246,479}[stage];
         for(int cls:{TFC_CLASS_MEDIC,TFC_CLASS_SCOUT,TFC_CLASS_DEMOMAN,TFC_CLASS_SPY,TFC_CLASS_HWGUY}){
             setup(cls,launch,0);
             b.bot_has_flag=true;m.cooldown=90;
@@ -190,6 +190,8 @@
             forwardDir=(look-v.origin-v.view_ofs).Normalize();
             check(spyRun(&b,m,q)&&m.held==1,"covered lob primed");
             tower.v.health=0;command.clear();
+            check(spyRun(&b,m,q) && m.held,"aim for a safe lane when the gun is lost");
+            forwardDir=(look-v.origin-v.view_ofs).Normalize();
             check(spyRun(&b,m,q)&&!m.held&&command=="-gren1"&&m.mode==SpyEscape,"release live fuse and retreat if target lost");
             ++tower.serialnumber;tower.v.health=150;m.mode=Free;q=Ambush{};b.lastEnemySentryGun=&tower;
             check(!gunReport(&b,&tower) && !pendingThrow(&b,&tower),"replacement cannot inherit the old contact or its grenade");

@@ -1,5 +1,5 @@
-VULPINE 1.0.1
-December 21, 2026
+VULPINE 1.0.2
+December 26, 2026
 
 Project direction, gameplay design, and playtesting by Nick Burns (c99).
 

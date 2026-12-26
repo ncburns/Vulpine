@@ -88,11 +88,20 @@ inline bool redLane(bot_t* b,Vector& target){
         const float distance[]={1060,645,1390,470};
         const float desired=distance[slot&3];
         const Vector prior=a.last-eye;
+        Vector axis(0,0,0);
+        int job=BufferedJobIndex(b,JOB_SNIPE);
+        int where=job>=0?b->job[job].waypoint:b->current_wp;
+        if(indexOK(where) && (waypoints[where].flags&W_FL_SNIPER)){
+            int aim=WaypointFindNearestAiming(wp(where));
+            if(indexOK(aim)){axis=wp(aim)-wp(where);axis.z=0;
+                if(axis.Length2D()>1)axis=axis.Normalize();}
+        }
         for(int i=0;i<num_waypoints;++i){
             if(!vulpine::profiles::usable(i,0) || i==cap || !normal(i))continue;
             Vector point=wp(i)+Vector(0,0,13);
             Vector delta=point-eye;
             float d=delta.Length();
+            if(axis.Length2D()>.9f && DotProduct(axis,delta)<.968f*delta.Length2D())continue;
             if(d<220 || d>3350 || std::fabs(delta.z)>d*.67f)continue;
             int h=WaypointDistanceFromTo(home,i,0),g=WaypointDistanceFromTo(i,cap,0);
             if(h<0 || g<0 || h+g>run+1450)continue;

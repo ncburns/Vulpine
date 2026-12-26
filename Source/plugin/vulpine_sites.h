@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-25.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Included within namespace vulpine::ai.
@@ -18,6 +19,7 @@ inline float scoreSite(const bot_t* b,int id,bool exit){
     const int a=WaypointFindNearestAiming(p);
     if(!indexOK(a))return store(-500);
     Vector line=waypoints[a].origin-p;line.z=0;
+    if(!exit)line=sentryLine(b,id,line);
     if(line.Length2D()<1)return store(-500);
     const Vector dir=line.Normalize();
     Vector site=p;
@@ -32,7 +34,7 @@ inline float scoreSite(const bot_t* b,int id,bool exit){
         if(!fits)return store(-180);
     }
     const Vector base=site+dir*64;
-    const Vector facing=dir*((waypoints[id].flags&W_FL_TFC_SENTRY_180)?1.f:-1.f);
+    const Vector facing=dir*(turnSentry(b,id)?1.f:-1.f);
     Vector floor,n;
     if(!terrain(b,base,floor,n) || std::fabs(floor.z-site.z)>22 || !clear(site,base))return store(-180);
     int longView=0,shortView=0,cover=0,nearby=0;
@@ -74,11 +76,56 @@ inline bool occupiedPad(const bot_t* b,int i){
     }
     return false;
 }
+// When a stacked workshop has been bypassed, retain every surviving gun
+// but send new builders to the cap. Infer the transition from the newly
+// enabled reserve pair. Do not disable a live post in the map script.
+inline bool retiredWorkshop(const bot_t* b,int id){
+    if(!stagedDefender(b) || !indexOK(id))return false;
+    if(currentDefence(b) && opening.authored)
+        return stagePost(b,id) && completedSites(b);
+    const int tm=b->current_team,goal=vulpine::profiles::map.defend(tm);
+    if(!indexOK(goal) || (waypoints[id].origin-waypoints[goal].origin).Length2D()<2200)return false;
+    bool stacked=false;int capPosts=0;
+    for(int i=0;i<num_waypoints;i++){
+        if(i==id || !(waypoints[i].flags&W_FL_TFC_SENTRY) || !vulpine::profiles::usable(i,tm))continue;
+        const Vector d=waypoints[id].origin-waypoints[i].origin;
+        if(d.Length2D()<120 && std::fabs(d.z)>120)stacked=true;
+        const Vector g=waypoints[i].origin-waypoints[goal].origin;
+        if(g.Length2D()<1740 && std::fabs(g.z)<430 && route(b->current_wp,i,tm))++capPosts;
+    }
+    return stacked && capPosts>=2;
+}
+// After two exits are lost in the same pocket, build in a different
+// lane or guard the nest. Keep the first replacement available.
+inline int exitObjective(const bot_t* b){
+    const auto& map=vulpine::profiles::map;
+    if(usesDamLayout())return stageIndex();
+    if(b->current_team<0 || b->current_team>1)return -1;
+    return map.goal[map.staged && (map.attacker==0 || map.attacker==1)?map.attacker:b->current_team];
+}
+inline void trackExit(const bot_t* b,int site){
+    if(!b->pEdict || !indexOK(site))return;
+    exitLogs[b-bots].active={b->pEdict,b->pEdict->serialnumber,b->current_team,site,
+        VulpineRelayStage(),exitObjective(b),vulpineGraphRevision,b->f_think_time,-1};
+}
+inline bool pressuredExit(const bot_t* b,int site){
+    const auto& history=exitLogs[b-bots];
+    const auto& x=history.last;const auto& y=history.previous;
+    if(!b->pEdict || !y.player || !indexOK(site) || b->f_think_time<x.lost ||
+       b->f_think_time-x.lost>=90 || x.lost<y.lost || x.lost-y.lost>135)return false;
+    const int goal=exitObjective(b),stage=VulpineRelayStage();
+    for(auto* a:{&x,&y}){
+        if(a->player!=b->pEdict || a->serial!=b->pEdict->serialnumber || a->team!=b->current_team ||
+           a->objective!=goal || a->stage!=stage || a->graph!=vulpineGraphRevision || !indexOK(a->site) ||
+           (waypoints[a->site].origin-waypoints[site].origin).Length()>400.f)return false;
+    }
+    return true;
+}
 inline int authored(const bot_t* b,int type,int other=-1){
     if(!indexOK(b->current_wp) || !deviceJobs(b) || (usesDamLayout() && type==W_FL_TFC_SENTRY))return -1;
     const int team=b->current_team;
     bool sg=type==W_FL_TFC_SENTRY, exit=type==W_FL_TFC_TELEPORTER_EXIT;
-    int choice=-1;float high=-1e8f;
+    int lastResort=-1;int choice=-1;float high=-1e8f;
     const auto& skip=reviews[b-bots];
     const auto* history=sg ? completedSites(b) : nullptr;
     int rank=9;
@@ -86,18 +133,26 @@ inline int authored(const bot_t* b,int type,int other=-1){
     float least=1e9f;
     if(sg && !history){
         int post=stagedGateSite(b);
-        if(post>=0)return post;
+        if(post>=0 && !reserveWest(team,post) && !retiredWorkshop(b,post))return post;
     }
     for(int i=0;i<num_waypoints;i++){
         if(!(waypoints[i].flags&type) || !VulpinePost(i,team) || !vulpine::profiles::usable(i,team) ||
            (sg?reserved(b,i):occupiedPad(b,i)))continue;
-        if(sg && stagePost(b,i))continue;
+        if(exit && pressuredExit(b,i))continue;
+        if(sg && (stagePost(b,i) || retiredWorkshop(b,i)))continue;
         int via=approachSite(b,i);
         if(via<0 || !indexOK(WaypointFindNearestAiming(waypoints[i].origin)))continue;
+        if(sg && reserveWest(team,i)){
+            bool covered=false;
+            for(auto& ally:bots)if(&ally!=b && ally.is_used && ally.current_team==1 &&
+                liveGun(&ally) && (ally.sentry_edict->v.origin-waypoints[5].origin).Length()<650)covered=true;
+            if(covered && !(skip.avoid==i && skip.until>b->f_think_time))lastResort=i;
+            continue;
+        }
         const int refill=sg?VulpineRefill(i,team):-1;
         if(indexOK(refill)){
             const int aim=WaypointFindNearestAiming(waypoints[i].origin);
-            auto dir=waypoints[aim].origin-waypoints[i].origin;dir.z=0;
+            auto dir=sentryLine(b,i,waypoints[aim].origin-waypoints[i].origin);dir.z=0;
             const Vector base=waypoints[i].origin+dir.Normalize()*64;
             if(!route(i,refill,team) || !route(refill,i,team) ||
                !coversObjective(b,i,base,dir) || postTaken(b,StagePost{i,base}))continue;
@@ -135,6 +190,12 @@ inline int authored(const bot_t* b,int type,int other=-1){
             // All safe authored guns can compete, even late in a long file.
             // A small chance of wider exploration keeps less common sites viable.
             if(sg)value+=random_long(0,1000)<85?random_long(0,90):random_long(0,29);
+            if(sg && currentDefence(b) && opening.authored){
+                // Fallback is local even when neither teammate has survived.
+                const Vector goal=waypoints[opening.cap].origin;
+                value-=.22f*(goal-waypoints[i].origin).Length();
+                if(clear(waypoints[i].origin,goal))value+=55;
+            }
             if(sg && vulpine::profiles::onward() && indexOK(vulpine::profiles::map.defend(team))){
                 const Vector goal=waypoints[vulpine::profiles::map.defend(team)].origin;
                 const float range=(goal-waypoints[i].origin).Length();
@@ -149,5 +210,5 @@ inline int authored(const bot_t* b,int type,int other=-1){
         int order=history?siteRank(history,i)+(blocked?3:0):0;
         if(order<rank || (order==rank && value>high)){choice=i;high=value;rank=order;}
     }
-    return supported>=0?supported:choice;
+    return supported>=0?supported:choice>=0?choice:lastResort;
 }

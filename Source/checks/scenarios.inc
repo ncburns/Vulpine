@@ -453,4 +453,5 @@ int main(int argc,char** argv){
     if(argc>=7)barrierChecks(argv[6],true);
     if(argc==9)relayChecks(argv[7],argv[8]);
     std::cout<<"Passed "<<regressions<<" regression checks.\n";
+    return 0;
 }

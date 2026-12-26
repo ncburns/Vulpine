@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Test movement commands with injected velocities and map traces.
 {
-    const int approach=std::array<int,3>{114,245,514}[stage];
+    const int approach=std::array<int,3>{130,246,479}[stage];
     setup(TFC_CLASS_SOLDIER,stage,0);
     b.current_weapon.iId=TF_WEAPON_RPG;b.current_weapon.iClip=3;
     v.health=100;v.armorvalue=200;b.bot_has_flag=true;

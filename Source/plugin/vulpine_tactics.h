@@ -1,3 +1,5 @@
+// Modified for Vulpine on 2026-12-25.
+// Modified for Vulpine on 2026-12-24.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Vulpine attack and defense tactics based on FoXBot.
@@ -20,11 +22,16 @@ extern int num_waypoints;
 extern bot_weapon_t weapon_defs[MAX_WEAPONS];
 
 extern bool botdontshoot,botdontmove;
+#include "vulpine_intake.h"
 #include "vulpine_gate_clock.h"
 #include "vulpine_pickups.h"
 #include "vulpine_profile.h"
 #include "vulpine_build_reply.h"
+#define VULPINE_POSTS_3
 namespace vulpine::ai {
+inline float turnDistance(float current,float ideal){
+    return std::fabs(std::remainder(ideal-current,360.f));
+}
 #include "vulpine_cannon.h"
 inline bool usesDamLayout() {
     return gpGlobals && gpGlobals->pStringBase &&
@@ -33,8 +40,20 @@ inline bool usesDamLayout() {
         (waypoints[709].flags & (W_FL_TFC_SENTRY|W_FL_TFC_SENTRY_180))==W_FL_TFC_SENTRY &&
         (waypoints[879].flags&W_FL_TFC_SENTRY) && (waypoints[912].flags&W_FL_AIMING);
 }
+#include "vulpine_staging.h"
 inline bool tactics(const bot_t* b){return usesDamLayout() || vulpine::profiles::active(b);}
 inline bool red(const bot_t* b) { return b->current_team==1 && usesDamLayout(); }
+inline bool lowDefender(const bot_t* b){
+    return b->current_team==1 && b->pEdict->v.playerclass==TFC_CLASS_DEMOMAN;
+}
+// Apply only at a settled post or a protected waiting point. Travel,
+// ladder dismounts and detpack setting retain their own controls.
+inline void duckInCover(bot_t* b){
+    auto& v=b->pEdict->v;
+    if(!lowDefender(b) || v.movetype==MOVETYPE_FLY || v.waterlevel>=2)return;
+    v.button=(v.button&~IN_JUMP)|IN_DUCK;
+    b->f_duck_time=b->f_think_time+.2f;
+}
 inline bool indexOK(int i) { return i >= 0 && i < num_waypoints; }
 #include "vulpine_takeoff.h"
 
@@ -105,6 +124,8 @@ struct PackRequest {
             player->v.playerclass==TFC_CLASS_DEMOMAN && b->f_think_time>=at;
     }
 };
+// Route-clearing and sealing jobs use the short detpack on both teams.
+constexpr int breachFuse=5;
 inline PackRequest breachRequests[32]{};
 inline void markBreach(bot_t* b){
     auto& r=breachRequests[b-bots];
@@ -161,12 +182,34 @@ inline bool stageFlag(const edict_t* f) {
     const int home=f->v.impulse-300;
     return indexOK(home) && (waypoints[home].flags&W_FL_TFC_FLAG) && WaypointAvailable(home,0);
 }
+inline bool spyExposed(const bot_t* b,const Vector& flag);
+#include "vulpine_objective.h"
 inline bool support(const bot_t* b){
-    if(!b->pEdict || b->current_team!=0 || b->bot_has_flag || !usesDamLayout())return false;
+    if(!b->pEdict || b->current_team!=0 || b->bot_has_flag || !blueObjective(b) || recoveryOwner(b))return false;
     int c=b->pEdict->v.playerclass;
     return c==TFC_CLASS_ENGINEER || c==TFC_CLASS_SNIPER;
 }
+inline bool spyYields(const bot_t* b,const Vector& target){
+    if(spyExposed(b,target))return true;
+    if(!b->pEdict || b->current_team || b->bot_has_flag ||
+       b->pEdict->v.playerclass!=TFC_CLASS_SPY || !vulpine::profiles::active(b) ||
+       vulpine::profiles::map.kind!=vulpine::profiles::Capture)return false;
+    for(const auto& o:bots){
+        if(!o.is_used || &o==b || !o.pEdict || o.pEdict->free || o.current_team ||
+           o.bot_has_flag || o.nadePrimed || o.pEdict->v.health<=0 || o.pEdict->v.deadflag!=DEAD_NO ||
+           specialist(&o) || o.pEdict->v.playerclass==TFC_CLASS_SPY ||
+           o.pEdict->v.playerclass==TFC_CLASS_CIVILIAN)continue;
+        const auto& v=o.pEdict->v;
+        if((v.origin-target).Length()<720 && clear(v.origin+v.view_ofs,target+Vector(0,0,8)))return true;
+    }
+    return false;
+}
 inline bool leaveHomeFlag(const bot_t* b,const edict_t* f){
+    if(f && !f->free && spyYields(b,f->v.origin))return true;
+    if(!b->current_team && blueObjective(b))return !recoveryOwner(b) || f!=duty.item;
+    if(b->pEdict && specialist(b) && !b->bot_has_flag && f && !f->free &&
+       vulpine::profiles::active(b) && vulpine::profiles::map.kind==vulpine::profiles::Capture)
+        return !lastResort(b,f);
     if(!support(b) || !stageFlag(f))return false;
     const Vector home=waypoints[f->v.impulse-300].origin;
     return (f->v.origin-home).Length()<420 || (b->pEdict->v.origin-home).Length()<320;
@@ -785,7 +828,7 @@ inline void learnBounce(bot_t* b,Trap& r){
         if(!fallen && (!restingPipe(mine) || age<.20f)){
             // Require an actual new projectile even after calibration. A
             // rejected attack or a reload cannot reserve a fictitious slot.
-            if(r.volley && shot.precise && (shot.from-r.station).Length()<=12){
+            if((r.launch || (r.volley && (shot.from-r.station).Length()<=12)) && shot.precise){
                 for(auto& air:r.flying)if(!air.mine){
                     air={mine,mine->serialnumber,r.sector,r.shotAt};
                     r.shotAt=-1;return;
@@ -1030,6 +1073,10 @@ inline bool lay(bot_t* b,const Vector& target,const Vector& entryPoint,int limit
         aimed=true;
     }
     if(!aimed || (!bank && range<82))return false;
+    if(assist){
+        Vector to=target-eye;to.z=0;
+        aim=eye+to.Normalize()*8.94f-Vector(0,0,256.f);
+    }
     BotSetFacing(b,aim);
     if(!(v.flags&FL_ONGROUND) || !(v.flags&FL_DUCKING) || v.velocity.Length2D()>16 ||
        !(precise?onPitch(b,aim):linedUp(b,aim,.9987f)) || now<r.nextShot || r.shotAt>=0)return true;
@@ -1124,6 +1171,7 @@ inline bool timeThrow(const bot_t* b,Toss& shot){
     return traceToss(b,e,eye,point,vel,shot);
 }
 #include "vulpine_sniper_lock.h"
+#include "vulpine_bursts.h"
 inline bool gunSpot(const bot_t* b,const edict_t* e,Vector& spot) {
     // All classes can spot the same visible part of a gun. A landing,
     // firing post, map profile, or builder identity is never required.
@@ -1204,7 +1252,8 @@ inline bool sightGun(bot_t* b){
     // The stock enemy scan can select a player or the foot of a pillar
     // every few frames. Keep an established, visible shot instead.
     auto* gun=lock.valid(b)?lock.gun:nullptr;
-    if(gun && exposedGun(b,gun,aim))lock.observe(b,gun,aim);
+    if(gun && !b->current_team && claimedGun(b,gun))gun=nullptr;
+    if(gun && rifleSight(b,gun,aim))lock.observe(b,gun,aim);
     else if(gun && now-lock.seen<=.58f && (v.origin-lock.from).Length()<60){
         // Someone crossing the sightline cannot supply a new aim point.
         // Retain only the previous visible position. No release on memory.
@@ -1227,6 +1276,13 @@ inline void trackGun(bot_t* b) {
     auto& lock=gunLocks[b-bots];
     if(!lock.valid(b) || lock.gun!=b->enemy.ptr)return;
     BotSetFacing(b,lock.point);
+    // Keep the eye height that made the shot possible. Stock rifle
+    // idling alternates crouch and stand even under a low gate lintel.
+    if(!b->current_team && (assembling(b) || (assembly.level==gateTime::level &&
+        assembly.release>0 && std::fabs(assembly.release-b->f_think_time)<1.5f))){
+        if(lock.low)b->pEdict->v.button|=IN_DUCK;
+        else {b->pEdict->v.button&=~IN_DUCK;b->f_duck_time=0;}
+    }
     b->pEdict->v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT|IN_JUMP);
     b->f_dontEvadeTime=b->f_think_time+.3f;
     b->f_bunnyHopTime=b->f_think_time+.4f;
@@ -1242,8 +1298,62 @@ struct Charge {
     edict_t* player=nullptr;
     float spawn=0,last=-1,start=-1,rearm=0,lastVisible=-1;
     bool active=false;
+    unsigned level=0;
+    edict_t* gatedGun=nullptr;
+    int serial=0;
+    float clearSince=-1;
 };
 inline Charge charges[32]{};
+// A narrow sightline can appear under a lifting door several frames
+// before it stops. Only wait on the aperture this rifle is aimed through.
+inline bool throughOpening(Vector eye,Vector target,Vector low,Vector high){
+    float enter=0,exit=1;
+    for(int k=0;k<3;k++){
+        const float step=target[k]-eye[k];
+        if(std::fabs(step)<.001f){
+            if(eye[k]<low[k] || eye[k]>high[k])return false;
+        }else{
+            float a=(low[k]-eye[k])/step,z=(high[k]-eye[k])/step;
+            if(a>z)std::swap(a,z);
+            enter=std::max(enter,a);exit=std::min(exit,z);
+            if(enter>exit)return false;
+        }
+    }
+    return true;
+}
+inline bool heldGateShot(const bot_t* b,const Charge& r){
+    return r.active && r.level==gateTime::level && r.gatedGun && r.player==b->pEdict &&
+        b->last_spawn_time==r.spawn && b->f_think_time>=r.last &&
+        b->f_think_time-r.last<.36f && r.gatedGun->serialnumber==r.serial && hostileGun(b,r.gatedGun);
+}
+inline bool waitForLift(const bot_t* b,Charge& r,Vector spot,bool aimed){
+    const float t=b->f_think_time;
+    if(!b->enemy.ptr)return false;
+    const Vector eye=b->pEdict->v.origin+b->pEdict->v.view_ofs;
+    if(assembly.level==gateTime::level && assembly.home==gateOrigin()){
+        for(int i=0;i<assembly.count;i++){
+            const auto& d=assembly.doors[i];
+            if(!throughOpening(eye,spot,d.low,d.high) || !d.blocked())continue;
+            r.gatedGun=b->enemy.ptr;r.serial=r.gatedGun->serialnumber;
+            r.level=gateTime::level;r.clearSince=-1;return true;
+        }
+    }
+    if(r.gatedGun!=b->enemy.ptr || r.level!=gateTime::level ||
+       r.serial!=b->enemy.ptr->serialnumber)return false;
+    if(!aimed)r.clearSince=-1;
+    else if(r.clearSince<0)r.clearSince=t;
+    return !aimed || t-r.clearSince<.10f;
+}
+// TFC fires on button release. A movement or route update that skips the
+// combat controller must not release a charged rifle against the gate.
+inline void keepGateCharge(bot_t* b){
+    auto& r=charges[b-bots];auto& v=b->pEdict->v;
+    if(v.playerclass!=TFC_CLASS_SNIPER || !heldGateShot(b,r) || botdontshoot ||
+       b->current_weapon.iId!=TF_WEAPON_SNIPERRIFLE || b->bot_has_flag || b->nadePrimed ||
+       v.health<=0 || v.waterlevel>1 || !rifleAmmo(b) || b->f_think_time>r.lastVisible+1.f)return;
+    if(r.last!=b->f_think_time)r.clearSince=-1;
+    v.button=(v.button|IN_ATTACK)&~IN_JUMP;
+}
 inline bool alignedGun(const bot_t* b,const Vector& spot) {
     const auto& v=b->pEdict->v;
     const Vector eye=v.origin+v.view_ofs;
@@ -1263,14 +1373,26 @@ inline void rifleInput(bot_t* b,bool dodge) {
     if(botdontshoot || b->f_blinded_time>t || b->bot_has_flag || b->nadePrimed || v.health<=0 ||
        v.movetype==MOVETYPE_FLY || v.waterlevel>1 || !rifleAmmo(b)) {r=Charge{};return;}
     Vector spot;
-    const bool visible=gunSpot(b,b->enemy.ptr,spot);
+    const bool direct=gunSpot(b,b->enemy.ptr,spot);
+    const bool visible=direct || gateSight(b,b->enemy.ptr,spot);
+    const bool aligned=direct && !dodge && alignedGun(b,spot);
+    const bool lifting=visible && waitForLift(b,r,spot,aligned);
+    // A release belongs to this gun and this life only.
+    if(visible && r.gatedGun && (r.gatedGun!=b->enemy.ptr || r.gatedGun->serialnumber!=r.serial)){
+        r.gatedGun=nullptr;r.clearSince=-1;
+    }
     if(visible)r.lastVisible=t;
+    else r.clearSince=-1;
     if(!visible && (!r.active || t>r.lastVisible+1.f)) {
         r.start=-1;r.active=false;
         if(dodge)v.button&=~IN_ATTACK;
         return;
     }
+    const bool atGate=r.gatedGun && r.level==gateTime::level && r.gatedGun->serialnumber==r.serial;
     v.button&=~(IN_ATTACK2|IN_RELOAD|IN_JUMP);
+    if(atGate && !r.active && (!(v.flags&FL_ONGROUND) || dodge || v.velocity.Length2D()>15.f)){
+        v.button&=~IN_ATTACK;return;
+    }
     b->f_primary_charging=-1;b->f_snipe_time=0;
     if(b->current_weapon.iId!=TF_WEAPON_SNIPERRIFLE) {
         v.button&=~IN_ATTACK;r.active=false;r.start=-1;
@@ -1281,13 +1403,19 @@ inline void rifleInput(bot_t* b,bool dodge) {
         v.button&=~IN_ATTACK;return;
     }
     v.button|=IN_ATTACK;r.active=true;
-    if(!(v.flags&FL_ONGROUND) || v.velocity.Length2D()>49.f) {r.start=-1;return;}
+    if(!(v.flags&FL_ONGROUND) || v.velocity.Length2D()>49.f) {
+        // A brief hit can push a braced Sniper back without cancelling
+        // the held button. Require a stationary, freshly aligned shot.
+        if(!atGate || !(v.flags&FL_ONGROUND) || r.start<0 || t-r.start<chargeSeconds)r.start=-1;
+        r.clearSince=-1;return;
+    }
     if(r.start<0){
         if(dodge || v.velocity.Length2D()>32)return;
         b->f_move_speed=b->f_side_speed=0;
         r.start=t;
     }
-    if(t-r.start<chargeSeconds || dodge || !visible || !alignedGun(b,spot))return;
+    if(t-r.start<chargeSeconds || lifting || !aligned)return;
+    r.gatedGun=nullptr;r.clearSince=-1;
     v.button&=~IN_ATTACK;
     r.start=-1;r.active=false;r.rearm=t+1.65f;
     b->f_shoot_time=r.rearm;
@@ -1398,7 +1526,9 @@ inline int freeBay(const bot_t* b){
     }
     return !(mask&1)?-1:!(mask&2)?1:0;
 }
+inline bool automaticReserved(const bot_t*,int);
 inline bool reserved(const bot_t* b,int id) {
+    if(VulpineAutomatic())return automaticReserved(b,id);
     if(id==190 && red(b))return freeBay(b)==0;
     // Match the stock build job's 300-unit proximity check.
     const float separation=usesDamLayout()?300.f:154.f;
@@ -1480,6 +1610,73 @@ inline Site rateSite(int id,int cap) {
     return s;
 }
 #include "vulpine_build_history.h"
+// Sentry spacing belongs to automatic navigation only. Compare the
+// projected pedestals, not the Engineer's stance or the waypoint number.
+inline bool overlapsGun(Vector p,Vector other){
+    const auto delta=p-other;
+    // Builder markers sit slightly higher than a built pedestal.
+    return (std::fabs(delta.z)<48?delta.Length2D():delta.Length())<320.f;
+}
+inline bool plannedBase(const bot_t* b,int id,Vector& result){
+    if(!indexOK(id))return false;
+    if(const auto* room=stagePost(b,id)){result=room->base;return true;}
+    if(!(waypoints[id].flags&W_FL_TFC_SENTRY) || !VulpinePost(id,b->current_team))return false;
+    const Vector p=waypoints[id].origin;
+    const int marker=WaypointFindNearestAiming(p);
+    if(!indexOK(marker))return false;
+    auto axis=sentryLine(b,id,waypoints[marker].origin-p);axis.z=0;
+    if(axis.Length2D()<1)return false;
+    result=p+axis.Normalize()*64.f;return true;
+}
+inline bool gunSpaceTaken(const bot_t* b,Vector base){
+    if(!VulpineAutomatic())return false;
+    const float now=b->f_think_time;
+    for(auto& mate:bots){
+        if(&mate==b || !mate.is_used || mate.current_team!=b->current_team ||
+           !mate.pEdict || mate.pEdict->free)continue;
+        auto* gun=mate.sentry_edict;
+        if(mate.has_sentry && gun && !gun->free && gun->v.health>0 &&
+           !(gun->v.flags&FL_KILLME) && overlapsGun(base,gun->v.origin))return true;
+        if(mate.pEdict->v.health<=0 || mate.pEdict->v.deadflag!=DEAD_NO ||
+           mate.pEdict->v.playerclass!=TFC_CLASS_ENGINEER)continue;
+        const auto& wait=pendingSentries[&mate-bots];
+        if(wait.player==mate.pEdict && wait.serial==mate.pEdict->serialnumber &&
+           wait.team==mate.current_team && wait.graph==vulpineGraphRevision &&
+           wait.spawn==mate.last_spawn_time && now>=wait.sent && now-wait.sent<9.f &&
+           overlapsGun(base,wait.base))return true;
+        int slot=BufferedJobIndex(&mate,JOB_BUILD_SENTRY);
+        Vector at;
+        if(slot>=0 && plannedBase(&mate,mate.job[slot].waypoint,at) && overlapsGun(base,at))return true;
+    }
+    if(!g_engfuncs.pfnFindEntityByString)return false;
+    for(const char* cls:{"building_sentrygun","building_sentrygun_base"}){
+        edict_t* e=nullptr;
+        while((e=FIND_ENTITY_BY_CLASSNAME(e,cls)) && !FNullEnt(e)){
+            if(e->free || (e->v.flags&FL_KILLME) || !overlapsGun(base,e->v.origin))continue;
+            const bool pedestal=!std::strcmp(cls,"building_sentrygun_base");
+            if(!pedestal && e->v.health<=0)continue;
+            int team=BotTeamColorCheck(e);
+            if(team<0)team=e->v.team-1;
+            auto* owner=e->v.owner;
+            for(int depth=0;team<0 && depth<2 && owner && !owner->free;depth++){
+                if(owner->v.flags&(FL_CLIENT|FL_FAKECLIENT))team=owner->v.team-1;
+                owner=owner->v.owner;
+            }
+            if(team==b->current_team || (pedestal && team<0))return true;
+        }
+    }
+    return false;
+}
+inline bool projectedRoom(const bot_t* b){
+    if(!VulpineAutomatic())return true;
+    Vector dir;UTIL_MakeVectorsPrivate(b->pEdict->v.v_angle,dir,nullptr,nullptr);dir.z=0;
+    return !gunSpaceTaken(b,b->pEdict->v.origin+dir.Normalize()*64.f);
+}
+inline bool automaticReserved(const bot_t* b,int id){
+    Vector base;
+    return plannedBase(b,id,base) && gunSpaceTaken(b,base);
+}
+
 struct Review {
     const edict_t* builder=nullptr;
     int phaseKey=-1, stage=-1, team=-1, avoid=-1;
@@ -1748,8 +1945,10 @@ inline bool buildReachable(const bot_t* b,int id){
 }
 inline int sentryBudget(const bot_t* b){return vulpine::profiles::active(b)?130:140;}
 inline bool engineer(const bot_t* b) {
-    return (usesDamLayout() || (vulpine::profiles::active(b) && (vulpine::profiles::map.guns[b->current_team] || b->has_sentry))) && b->pEdict && b->pEdict->v.playerclass==TFC_CLASS_ENGINEER &&
-           (b->current_team==0 || b->current_team==1) && !b->bot_has_flag;
+    return b && b->pEdict && b->pEdict->v.playerclass==TFC_CLASS_ENGINEER &&
+        (b->current_team==0 || b->current_team==1) && !b->bot_has_flag &&
+        (usesDamLayout() || (vulpine::profiles::active(b) && (vulpine::profiles::map.guns[b->current_team] || b->has_sentry)) ||
+         (b->has_sentry && indexOK(b->sentryWaypoint) && b->sentry_edict && !b->sentry_edict->free));
 }
 // Close the last metres without running through the marker. Navigate only
 // until the last level segment. Keep the old aim direction and compensate
@@ -1762,6 +1961,16 @@ struct Builder {
     float cornerUntil=-1;
 };
 inline Builder builds[32]{};
+inline float moveSeconds[32]{};
+// At low tick rates one input lasts long enough to carry the builder
+// right over the mark. Limit the last correction to part of the error.
+// Do not damp movement along the approach route.
+inline Vector buildApproach(Vector delta,Vector velocity,float seconds,float limit){
+    if(seconds>.090f)return delta.Normalize()*std::min(limit,delta.Length2D()*.78f/seconds);
+    velocity.z=0;
+    const Vector stop=delta-velocity*.065f;
+    return stop.Normalize()*std::min(limit,stop.Length2D()*7.f);
+}
 // Finish the two real ladder approaches without oscillating at the top node.
 inline bool window(int i){return usesDamLayout() && (i==190||i==371||i==638);}
 inline bool roomLadder(bot_t* b,int id){
@@ -1873,7 +2082,7 @@ inline Settle settle(bot_t* b,int id,int attempt=0,int side=0) {
     const auto* room=stagePost(b,id);
     const int aim=room?id:WaypointFindNearestAiming(waypoints[id].origin);
     if(!indexOK(aim))return Stalled;
-    Vector line=room?room->line():waypoints[aim].origin-waypoints[id].origin;line.z=0;
+    Vector line=room?room->line():sentryLine(b,id,waypoints[aim].origin-waypoints[id].origin);line.z=0;
     if(line.Length2D()<(room?.95f:1.f))return Stalled;
     const bool gate=red(b) && window(id);
     const bool general=vulpine::profiles::active(b);
@@ -1969,9 +2178,9 @@ inline Settle settle(bot_t* b,int id,int attempt=0,int side=0) {
             // Brake before the mark, including sideways drift out of
             // the Spillway doorway. Small corrections need no speed floor.
             Vector lead=v.velocity;lead.z=0;
-            const Vector stop=delta-lead*(spill?.045f:.065f);
+            if(spill)lead=lead*(.045f/.065f);
             const float limit=spill?std::clamp(std::max(dist*3.8f,dist*6.f-46.f),20.f,225.f):225.f;
-            const Vector wish=stop.Normalize()*std::min(limit,stop.Length2D()*7.f);
+            const Vector wish=buildApproach(delta,lead,moveSeconds[b-bots],limit);
             b->f_move_speed=DotProduct(wish,Vector(std::cos(rad),std::sin(rad),0));
             b->f_side_speed=DotProduct(wish,Vector(std::sin(rad),-std::cos(rad),0));
             return Align;
@@ -2010,7 +2219,30 @@ struct Supply { float until=0; int avoid=-1; float next=0,steered=-1; };
 inline Supply supply[32]{};
 // The current graph node can still be on the stairs or in the doorway
 // after the last few strides to the gun. Use the pack in the same bay.
+// Select a complete refill circuit from the defended post. Shortage or
+// temporary depletion of a close pack should not pull a guard across a map.
+inline int localStock(const bot_t* b){
+    if(!b->pEdict || !b->has_sentry || !b->sentry_edict || b->sentry_edict->free ||
+       !vulpine::profiles::active(b) || !indexOK(b->sentryWaypoint) || !indexOK(b->current_wp))return -1;
+    const int tm=b->current_team,post=b->sentryWaypoint;
+    const auto at=waypoints[post].origin;
+    const auto& rec=supply[b-bots];
+    int chosen=-1;float best=1e8f;
+    for(int i=0;i<num_waypoints;i++){
+        if(!(waypoints[i].flags&W_FL_AMMO) || !vulpine::profiles::usable(i,tm))continue;
+        auto d=waypoints[i].origin-at;
+        if(d.Length()>950 || std::fabs(d.z)>108)continue;
+        int out=WaypointDistanceFromTo(post,i,tm),back=WaypointDistanceFromTo(i,post,tm);
+        if(out<0 || back<0 || out+back>2900)continue;
+        float score=out+back+.55f*d.Length()+3*std::fabs(d.z);
+        if(rec.avoid==i && rec.until>b->f_think_time && rec.until<=b->f_think_time+11)score+=265;
+        if(score>=best || !route(b->current_wp,i,tm) || !route(i,post,tm) || !route(post,i,tm))continue;
+        best=score;chosen=i;
+    }
+    return chosen;
+}
 inline int roomSupply(const bot_t* b){
+    if(!usesDamLayout())return localStock(b);
     if(!red(b) || !b->has_sentry || !b->sentry_edict || b->sentry_edict->free ||
        !window(b->sentryWaypoint) || !WaypointAvailable(b->sentryWaypoint,1))return -1;
     const int i=b->sentryWaypoint==638?21:b->sentryWaypoint==371?15:
@@ -2127,6 +2359,11 @@ struct Wave {
     int model=-1;
     float swinging=-1,contact=-1;
     int ammunition=-1;
+    int gunAmmo=-1;
+    float ammoPause=0;
+    // Track attempts separately from confirmed changes in the building.
+    float firstMiss=-1;
+    int approach=0;
 };
 inline Wave waves[32]{};
 // Use the confirmed ammo channels from WeaponList. Metal alone does
@@ -2150,7 +2387,7 @@ inline bool lowRounds(const bot_t* b){
     return (shells>=0 && shells<=12) || (rockets>=0 && rockets<=5) || (nails>=0 && nails<=8);
 }
 inline void observeWave(bot_t* b){
-    if(!(red(b) || vulpine::profiles::active(b))||!liveGun(b))return;
+    if(!liveGun(b))return;
     auto& w=waves[b-bots];auto* gun=b->sentry_edict;
     const float t=b->f_think_time,h=gun->v.health;
     int stock=metal(b);
@@ -2170,8 +2407,11 @@ inline void observeWave(bot_t* b){
     }else w.shortSince=-1;
     w.ammunition=ammo;
     if((damaged(b) && !upgrading(b)) || (stock>=200 && !lowRounds(b)))w.fetching=false;
-    if(h!=w.hp || stock!=w.previous || gun->v.modelindex!=w.model || !upgrading(b))
-        w.swinging=-1;
+    if(h!=w.hp || stock!=w.previous || gun->v.modelindex!=w.model || b->sentry_ammo!=w.gunAmmo){
+        w.swinging=w.firstMiss=-1;w.contact=-1;w.ammoPause=0;
+        w.approach=0;
+    }
+    w.gunAmmo=b->sentry_ammo;
     w.model=gun->v.modelindex;
     w.previous=stock;w.last=t;w.hp=h;
 }
@@ -2197,14 +2437,23 @@ inline bool deviceJobs(const bot_t* b){
 inline bool fieldBuilder(const bot_t* b){
     return engineer(b) && defendedPad(b)<0;
 }
+inline bool capOwner(const bot_t* b);
 inline bool savingForPad(const bot_t* b){
-    if(gateDuty(b))return false;
-    if((replacePad(b) || (afterLoss(b) && !b->has_dispenser)) && metal(b)<100 && !urgentRepair(b) && !upgrading(b) &&
-       !dispenserAt(defendedPad(b)))return true;
-    if(latePad(b) || b->has_dispenser || metal(b)>=100 ||
-       !liveGun(b) || upgrading(b) || damaged(b) || waves[b-bots].quietAt>b->f_think_time)return false;
-    const int cap=defendedPad(b);
-    return cap>=0 && !dispenserAt(cap);
+    if(b->has_dispenser || metal(b)>=100 || !capOwner(b) || urgentRepair(b))return false;
+    if(!replacePad(b) && waves[b-bots].quietAt>b->f_think_time)return false;
+    return !dispenserAt(defendedPad(b));
+}
+inline bool livePad(const edict_t* e);
+// Apply to every owner, independently of the selected gate post. A missing
+// device may still be queued. Never cancel an in-progress construction.
+inline bool finishedNest(const bot_t* b){
+    return liveGun(b) && !upgrading(b) && b->has_dispenser &&
+        livePad(b->tpEntrance) && livePad(b->tpExit);
+}
+inline bool postOwner(const bot_t* b){
+    return liveGun(b) && !b->bot_has_flag && !upgrading(b) &&
+        (finishedNest(b) || (BufferedJobIndex(b,JOB_BUILD_DISPENSER)<0 &&
+           BufferedJobIndex(b,JOB_BUILD_TELEPORT)<0 && !savingForPad(b)));
 }
 inline bool needsMetal(const bot_t* b){
     if(!engineer(b))return false;
@@ -2215,6 +2464,12 @@ inline bool needsMetal(const bot_t* b){
     if(damaged(b)&&n>=2)return false;
     if(!(red(b) || vulpine::profiles::active(b)))return n<181;
     const auto& w=waves[b-bots];float t=b->f_think_time;
+    if(vulpine::profiles::active(b)){
+        if(!b->has_dispenser)return n<100;
+        if(!gateDuty(b) && (!livePad(b->tpEntrance) || !livePad(b->tpExit)))return n<125 && w.quietAt<=t;
+        return n<40;
+    }
+    if(finishedNest(b) && !replacePad(b))return n<40;
     if(n<125 && fieldBuilder(b) && w.quietAt<=t &&
        (!b->has_dispenser || !b->tpEntrance || !b->tpExit))return true;
     return n<40 || (n<200 && w.quietAt<=t && (w.backUntil<=t || savingForPad(b)));
@@ -2224,6 +2479,7 @@ inline bool needsSupplies(const bot_t* b){
     if(!engineer(b) || !lowRounds(b) || upgrading(b) || damaged(b))return false;
     if(!liveGun(b))return !gateClaim(b) && !afterLoss(b);
     const auto& w=waves[b-bots];
+    if(supply[b-bots].next>b->f_think_time && supply[b-bots].next<=b->f_think_time+4)return false;
     // Restock between waves, or immediately if the shell reserve is
     // empty. After a pickup, resume wrenching before another top-up.
     return w.backUntil<=b->f_think_time &&
@@ -2245,7 +2501,7 @@ inline bool upkeep(bot_t* b) {
     auto& rec=supply[b-bots];
     const float t=b->f_think_time;
     const bool urgent=urgentRepair(b),level=upgrading(b);
-    if(!level && !guardGun(b) && deviceJobs(b) && !urgent && (BufferedJobIndex(b,JOB_BUILD_TELEPORT)>=0 ||
+    if(!level && (!guardGun(b) || vulpine::profiles::active(b)) && deviceJobs(b) && !urgent && (BufferedJobIndex(b,JOB_BUILD_TELEPORT)>=0 ||
        BufferedJobIndex(b,JOB_BUILD_DISPENSER)>=0))return true;
     if(!urgent && needsSupplies(b) && (level || savingForPad(b) || rec.next<=t || rec.next>t+4 || metal(b)<40 || !b->has_sentry)) {
         const int have=BufferedJobIndex(b,JOB_GET_AMMO);
@@ -2268,7 +2524,7 @@ inline bool upkeep(bot_t* b) {
     }
     if(!liveGun(b) || metal(b)<2 || upgradeTrip(b))return level;
     const int activeJob=BufferedJobIndex(b,JOB_MAINTAIN_OBJECT);
-    if((urgent || level || guardGun(b)) && activeJob>=0 && !own(b,b->job[activeJob])){
+    if(activeJob>=0 && !own(b,b->job[activeJob])){
         auto& task=b->job[activeJob];
         task.object=b->sentry_edict;task.waypoint=b->sentryWaypoint;
         task.phase=0;task.phase_timer=0;task.f_bufferedTime=t;
@@ -2282,11 +2538,21 @@ inline bool upkeep(bot_t* b) {
 }
 inline int servicePriority(const bot_t* b,const job_struct& j) {
     if(!own(b,j) || metal(b)<2 || upgradeTrip(b)) return INT_MIN;
+    if(!urgentRepair(b) && !upgrading(b) &&
+       (BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0 || BufferedJobIndex(b,JOB_DROWN_RECOVER)>=0 ||
+        BufferedJobIndex(b,JOB_GET_UNSTUCK)>=0))return 210;
     if(urgentRepair(b))return 795;
     if(upgrading(b))return 793;
+    if(vulpine::profiles::active(b)){
+        if(needsSupplies(b))return 210;
+        if(BufferedJobIndex(b,JOB_BUILD_DISPENSER)>=0 || BufferedJobIndex(b,JOB_BUILD_TELEPORT)>=0)return 690;
+        return 791;
+    }
     if(gateDuty(b))return needsSupplies(b)?210:791;
     if(needsSupplies(b) && lowRounds(b))return 210;
+    if(finishedNest(b) && !needsSupplies(b))return 789;
     if(guardGun(b) && !needsMetal(b))return 772;
+    if(postOwner(b) && !needsSupplies(b))return 769;
     if((red(b) || vulpine::profiles::active(b))&&metal(b)>=40){
         const auto& w=waves[b-bots];
         if(w.gun==j.object && (w.backUntil>b->f_think_time || w.quietAt>b->f_think_time))return 770;
@@ -2313,7 +2579,7 @@ inline Vector rearOfGun(const bot_t* b,Vector gun){
         if(!indexOK(a))return Vector(0,0,0);
         rear=waypoints[id].origin-waypoints[a].origin;rear.z=0;
     }
-    return rear.Normalize()*((waypoints[id].flags&W_FL_TFC_SENTRY_180)?1.f:-1.f);
+    return rear.Normalize()*(turnSentry(b,id)?1.f:-1.f);
 }
 inline bool repairStep(bot_t* b,Vector gun){
     auto& v=b->pEdict->v;
@@ -2329,14 +2595,14 @@ inline bool repairStep(bot_t* b,Vector gun){
     // Move around the collision box via the nearest shoulder, never through it.
     float angle=std::atan2(DotProduct(rel,side),DotProduct(rel,rear));
     const auto& w=waves[b-bots];
-    const int attempt=w.swinging>=0 && upgrading(b)?int((b->f_think_time-w.swinging)/1.1f)%3:0;
+    const int attempt=w.approach;
     const float shoulder=attempt==1?.46f:attempt==2?-.46f:0.f;
     for(float offset : {shoulder,0.f,.54f,-.54f,1.05f,-1.05f,1.50f,-1.50f}){
         if(!floorAt(b,gun+(rear*std::cos(offset)+side*std::sin(offset))*42.f))continue;
         float turn=std::remainder(offset-angle,6.2831853f);
-        if(std::fabs(turn)<.15f && d>=36 && d<=47)return true;
+        if(std::fabs(turn)<.15f && d>=36 && d<=45)return true;
         float a=angle+std::clamp(turn,-.66f,.66f);
-        const float radius=std::fabs(turn)>.67f?52.f:42.f;
+        const float radius=std::fabs(turn)>.67f?48.f:39.f;
         Vector step=gun+(rear*std::cos(a)+side*std::sin(a))*radius;
         Vector lift(0,0,3);
         TraceResult tr{};
@@ -2344,7 +2610,8 @@ inline bool repairStep(bot_t* b,Vector gun){
         if(tr.fStartSolid||tr.fAllSolid||tr.flFraction<1||!floorAt(b,step))continue;
         const float yaw=v.v_angle.y*.01745329252f;
         Vector delta=step-start;
-        Vector wish=delta.Normalize()*std::min(146.f,delta.Length2D()*4.6f);
+        Vector wish=delta.Normalize()*(d>84 && b->f_max_speed>0?b->f_max_speed:
+            std::min(146.f,delta.Length2D()*4.6f));
         b->f_move_speed=wish.x*std::cos(yaw)+wish.y*std::sin(yaw);
         b->f_side_speed=wish.x*std::sin(yaw)-wish.y*std::cos(yaw);
         return true;
@@ -2371,6 +2638,17 @@ inline bool collectRoomMetal(bot_t* b,job_struct& j){
     }
     return true;
 }
+// The pedestal may intercept the trace to the head. A different building,
+ // player, or a neighbouring gun is never evidence of tool contact.
+inline bool ownPart(const bot_t* b,const edict_t* e){
+    const auto* gun=b->sentry_edict;
+    if(!e || e->free || !gun)return false;
+    if(e==gun)return true;
+    if(!e->v.classname || std::strcmp(STRING(e->v.classname),"building_sentrygun_base"))return false;
+    auto delta=e->v.origin-gun->v.origin;
+    return delta.Length2D()<12 && std::fabs(delta.z)<68 &&
+        (!e->v.team || e->v.team==b->current_team+1);
+}
 inline int wrench(bot_t* b,job_struct& j) {
     if(!own(b,j) || metal(b)<2 || upgradeTrip(b)) return JOB_TERMINATED;
     if(b->nadePrimed) return JOB_UNDERWAY;
@@ -2379,17 +2657,20 @@ inline int wrench(bot_t* b,job_struct& j) {
     if(usesDamLayout() || urgentRepair(b) || upgrading(b))b->branch_waypoint=-1;
     const auto& v=b->pEdict->v;
     Vector gun=j.object->v.origin;
-    const Vector aim=(j.object->v.absmin+j.object->v.absmax)*.5f;
+    Vector aim=(j.object->v.absmin+j.object->v.absmax)*.5f;
+    if((aim-gun).Length()>60)aim=gun;
     float d=(gun-v.origin).Length2D();
-    if(red(b) && window(b->sentryWaypoint) && d>100 && d<465 &&
+    if((gateDuty(b) || (red(b) && window(b->sentryWaypoint))) && d>100 && d<465 &&
        std::fabs(standing(v).z-waypoints[b->sentryWaypoint].origin.z)<15 && clear(standing(v),gun)){
         Vector dest=gun+rearOfGun(b,gun)*48;dest.z=standing(v).z;
         Vector a=standing(v),delta=dest-a;
         Vector step=a+delta.Normalize()*std::min(115.f,delta.Length());
         if(walkway(b,a,step)){walkTo(b,step);supply[b-bots].steered=b->f_think_time;return JOB_UNDERWAY;}
     }
-    if(d>112 || std::fabs(v.origin.z-gun.z)>80 ||
-       !clear(v.origin+v.view_ofs,aim)) {
+    TraceResult toGun{};
+    UTIL_TraceLine(v.origin+v.view_ofs,aim,ignore_monsters,b->pEdict,&toGun);
+    if(d>112 || std::fabs(v.origin.z-gun.z)>80 || toGun.fStartSolid ||
+       (toGun.flFraction<1 && !ownPart(b,toGun.pHit))) {
         if(vulpine::profiles::active(b)){
             const Vector stand=waypoints[b->sentryWaypoint].origin;
             Vector corner;
@@ -2406,32 +2687,67 @@ inline int wrench(bot_t* b,job_struct& j) {
     b->f_current_wp_deadline=b->f_think_time+BOT_WP_DEADLINE;
     b->f_bunnyHopTime=b->f_think_time+.6f;
     b->pEdict->v.button&=~(IN_ATTACK|IN_ATTACK2|IN_JUMP|IN_RELOAD);
-    // Aim into the upper housing. Keep repairing while circling back.
+    // A successful repair changes level, health, stock or ammunition.
+    // Never infer contact from the input button. Hold a workable side
+    // instead of orbiting to reach an abstract point behind the barrel.
     auto& w=waves[b-bots];
-    if(b->f_think_time>w.contact+.45f)w.swinging=-1;
-    Vector face=aim+Vector(0,0,(w.swinging>=0 && b->f_think_time-w.swinging>1.f)?1.f:9.f);
-    BotSetFacing(b,face);
+    observeWave(b);
+    const float now=b->f_think_time;
+    const bool structure=upgrading(b) || damaged(b);
+    // Some servers stop sending the HUD ammunition count. After a
+    // fruitless top-up, cover the gun and check stock again later.
+    if(!structure && w.swinging>=0 && now-w.swinging>1.25f){
+        w.ammoPause=now+5.f;w.swinging=w.firstMiss=w.contact=-1;
+    }
+    const bool work=structure || (now>=w.ammoPause && b->sentry_ammo>=0 && b->sentry_ammo<140);
     b->f_move_speed=b->f_side_speed=0;
-    Vector fwd;
-    UTIL_MakeVectorsPrivate(v.v_angle,fwd,nullptr,nullptr);
-    if(b->current_weapon.iId!=TF_WEAPON_SPANNER) UTIL_SelectItem(b->pEdict,"tf_weapon_spanner");
-    const bool placed=repairStep(b,gun);
-    if((red(b) || vulpine::profiles::active(b)) && d>1 && d<=54 && (v.flags&FL_ONGROUND)){
-        Vector out=v.origin-gun;out.z=0;
-        if(DotProduct(rearOfGun(b,gun),out.Normalize())>.42f){
-            b->pEdict->v.button|=IN_DUCK;
-            b->f_duck_time=b->f_think_time+.12f;
+    // A healthy Red gun is still a cover position. Keep the wrench trained
+    // on the body. Don't use idle swings as evidence of a failed repair.
+    const bool cover=b->current_team==1 && !b->bot_has_flag;
+    if(!work && !cover && d<=62){
+        w.firstMiss=-1;
+        const auto rear=rearOfGun(b,gun);
+        if(!b->enemy.ptr)BotSetFacing(b,v.origin+v.view_ofs-rear*160);
+        return JOB_UNDERWAY;
+    }
+    Vector eye=v.origin+v.view_ofs;
+    Vector face=aim+Vector(0,0,w.approach==1?0.f:w.approach==2?-4.f:9.f);
+    BotSetFacing(b,face);
+    if(b->current_weapon.iId!=TF_WEAPON_SPANNER)UTIL_SelectItem(b->pEdict,"tf_weapon_spanner");
+    Vector fwd;UTIL_MakeVectorsPrivate(v.v_angle,fwd,nullptr,nullptr);
+    bool close=d<=46 && (eye-face).Length()<=62;
+    if(d<56 && (v.flags&FL_ONGROUND)){
+        b->pEdict->v.button|=IN_DUCK;
+        b->f_duck_time=now+.12f;
+    }
+    bool aligned=DotProduct(fwd,(face-eye).Normalize())>.962f;
+    TraceResult hit{};
+    if(d<=55 && aligned && g_engfuncs.pfnTraceLine)
+        g_engfuncs.pfnTraceLine(eye,eye+fwd*64,0,b->pEdict,&hit);
+    const bool body=aligned && !hit.fStartSolid && !hit.fAllSolid &&
+        ownPart(b,hit.pHit) && hit.flFraction<=.98f;
+    close=close || body;
+    bool contact=body || (close && aligned && !hit.fStartSolid && !hit.fAllSolid &&
+        !hit.pHit && clear(eye,face));
+    if(!work && contact){w.firstMiss=-1;w.contact=-1;}
+    if((work || !contact) && d<=55 && b->current_weapon.iId==TF_WEAPON_SPANNER){
+        if(w.firstMiss<0)w.firstMiss=now;
+        if(now-w.firstMiss>1.35f){
+            w.firstMiss=now;w.approach=(w.approach+1)%3;
+            w.contact=now+.36f;
         }
     }
-    if(DotProduct(fwd,(face-v.origin-v.view_ofs).Normalize())>.87f) {
-        if(!placed && d>48) b->f_move_speed=std::min(120.f,4*(d-40));
-        if(d<62 && b->current_weapon.iId==TF_WEAPON_SPANNER){
-            b->pEdict->v.button|=IN_ATTACK;
-            if(upgrading(b) && metal(b)>=upgradeCost){
-                if(w.swinging<0)w.swinging=b->f_think_time;
-                w.contact=b->f_think_time;
-            }
-        }
+    const auto rear=rearOfGun(b,gun);
+    Vector rel=v.origin-gun;rel.z=0;
+    const bool exposed=cover && !structure && d>1 && rear.Length2D()>.9f &&
+                       DotProduct(rel,rear)<d*.84f;
+    if(exposed && repairStep(b,gun) && std::hypot(b->f_move_speed,b->f_side_speed)>1)
+        return JOB_UNDERWAY;
+    if(w.contact>now || !close || (aligned && !contact)){
+        if(!repairStep(b,gun) && d>42 && aligned)b->f_move_speed=std::min(108.f,4*(d-38));
+    }else if(contact && (work || cover) && b->current_weapon.iId==TF_WEAPON_SPANNER){
+        b->pEdict->v.button|=IN_ATTACK;
+        if(work && w.swinging<0)w.swinging=now;
     }
     return JOB_UNDERWAY;
 }
@@ -2446,7 +2762,9 @@ inline bool mayAssist(const bot_t* b,const edict_t* patient){
        (b->enemy.ptr && b->enemy.f_seenDistance<250 && b->enemy.f_lastSeen+.5f>b->f_think_time))return false;
     int cls=b->pEdict->v.playerclass;
     if(cls==TFC_CLASS_MEDIC)return !MedicHasImmediateCombatThreat(b);
-    return cls==TFC_CLASS_ENGINEER && !gateDuty(b) && metal(b)>=20 && !urgentRepair(b) && !upgrading(b) &&
+    return cls==TFC_CLASS_ENGINEER && !gateDuty(b) &&
+           (!postOwner(b) || ((patient->v.origin-b->sentry_edict->v.origin).Length()<=100 &&
+                            (patient->v.origin-b->pEdict->v.origin).Length()<=72)) && metal(b)>=20 && !urgentRepair(b) && !upgrading(b) &&
            !buildingHere(b) && !gateRun(b) && !PlayerIsInfected(patient) && PlayerArmorPercent(patient)<100;
 }
 inline int helpScore(const bot_t* b,const edict_t* patient){
@@ -2465,6 +2783,55 @@ inline bool closeInstead(const bot_t* b){
     const bool underFire=b->f_injured_time+.68f>b->f_think_time;
     return (v.origin-b->pEdict->v.origin).Length()>cannonReach(b,underFire);
 }
+// Keep an engineer at a finished nest even on a frame with no maintenance
+// ticket. Never pre-empt a device, a resource trip or an escape.
+inline bool idleService(bot_t* b,int job){
+    if(job!=JOB_NONE && job!=JOB_ROAM && job!=JOB_DEFEND_FLAG && job!=JOB_SEEK_WAYPOINT)return false;
+    if(!liveGun(b) || b->bot_has_flag || b->nadePrimed || b->enemy.ptr ||
+       metal(b)<2 || upgradeTrip(b) || (needsSupplies(b) && BufferedJobIndex(b,JOB_GET_AMMO)>=0) ||
+       BufferedJobIndex(b,JOB_BUILD_TELEPORT)>=0 || BufferedJobIndex(b,JOB_BUILD_DISPENSER)>=0 ||
+       BufferedJobIndex(b,JOB_GET_UNSTUCK)>=0 || BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0)return false;
+    const auto& v=b->pEdict->v;
+    auto delta=v.origin-b->sentry_edict->v.origin;
+    if(!(v.flags&FL_ONGROUND) || v.waterlevel || delta.Length2D()>110 || std::fabs(delta.z)>70)return false;
+    job_struct j{};j.waypoint=b->sentryWaypoint;j.object=b->sentry_edict;
+    const bool worked=wrench(b,j)==JOB_UNDERWAY;
+    if(worked)supply[b-bots].steered=b->f_think_time;
+    return worked;
+}
+inline bool dispenser(const edict_t* e){
+    return e && !e->free && e->v.classname && !(e->v.flags&FL_KILLME) &&
+        !std::strcmp(STRING(e->v.classname),"building_dispenser");
+}
+inline int padTeam(const edict_t* e){
+    if(!e || e->free || !e->v.classname || (e->v.flags&FL_KILLME) ||
+       std::strcmp(STRING(e->v.classname),"building_teleporter"))return -1;
+    int team=BotTeamColorCheck(e);
+    if(team<0)team=e->v.team-1;
+    if(team<0 && e->v.owner && !e->v.owner->free &&
+       (e->v.owner->v.flags&(FL_CLIENT|FL_FAKECLIENT)))team=e->v.owner->v.team-1;
+    if(team<0 && e->v.euser1 && !e->v.euser1->free &&
+       (e->v.euser1->v.flags&(FL_CLIENT|FL_FAKECLIENT)))team=e->v.euser1->v.team-1;
+    if(team<0)for(const auto& maker:bots){
+        if(maker.is_used && maker.pEdict && !maker.pEdict->free &&
+           maker.pEdict->v.playerclass==TFC_CLASS_ENGINEER &&
+           (maker.tpEntrance==e || maker.tpExit==e)){team=maker.current_team;break;}
+    }
+    return team>=0 && team<MAX_TEAMS?team:-1;
+}
+inline bool hostilePad(const bot_t* b,const edict_t* e){
+    const int team=padTeam(e),us=b->current_team;
+    return team>=0 && us>=0 && us<MAX_TEAMS && team!=us &&
+        !(team_allies[us]&(1<<team)) && e->v.health>0 && !(e->v.effects&EF_NODRAW);
+}
+inline bool enemyDepot(const bot_t* b,const edict_t* e){
+    if(!dispenser(e) || b->current_team<0 || b->current_team>=MAX_TEAMS)return false;
+    int tm=BotTeamColorCheck(e);
+    if(tm<0)tm=e->v.team-1;
+    if(tm<0 && e->v.owner && !e->v.owner->free)tm=e->v.owner->v.team-1;
+    return tm>=0 && tm<MAX_TEAMS && tm!=b->current_team && !(team_allies[b->current_team]&(1<<tm));
+}
+#include "vulpine_entrances.h"
 #include "vulpine_dispenser.h"
 #include "vulpine_gate.h"
 #include "vulpine_sites.h"

@@ -20,6 +20,18 @@ inline bool afterHit(bot_t* b){
                        b->f_injured_time+.30f>=t) ||
                       (s.health>0 && t<s.last+.32f && (v.health<s.health || v.armorvalue<s.armor));
     s.health=v.health;s.armor=v.armorvalue;s.stamp=b->f_injured_time;s.last=t;
+    // In the low Dustbowl opening, one backward dodge puts the
+    // charged rifle behind the lintel. Finish the visible gate shot
+    // before reacting to chip damage. Projectile dodges remain active.
+    if(!b->current_team && v.playerclass==TFC_CLASS_SNIPER &&
+       gateTime::clock.map==gateTime::Dust && gateTime::clock.stage==0 &&
+       (v.origin-Vector(-2258,2368,-420)).Length()<96.f){
+        const auto& r=charges[b-bots];
+        if(heldGateShot(b,r) && r.start>=0 && t-r.start>=chargeSeconds &&
+           t-r.lastVisible<=.12f && t<=assembly.release+2.5f){
+            s.until=0;return false;
+        }
+    }
     bool locked=false;
     if(b->currentJob>=0 && b->currentJob<JOB_BUFFER_MAX){
         int j=b->jobType[b->currentJob];

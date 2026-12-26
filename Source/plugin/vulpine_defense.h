@@ -301,6 +301,11 @@ inline bool guardOther(bot_t* b){
     const bool tooClose=flag && (target-from).Length2D()<flagMinimum;
     bool move=(!hide && flag ? ((p.pose-from).Length2D()>(tooClose?1.5f:8.f) ||
         std::fabs(p.pose.z-from.z)>9.f) : range>(hide?6.f:9.f));
+    if(hide){
+        u.settled=(v.flags&FL_ONGROUND) && !v.waterlevel && v.movetype!=MOVETYPE_FLY &&
+            (p.pose-from).Length2D()<=(u.settled?18.f:9.f) && std::fabs(p.pose.z-from.z)<=16.f;
+        if(u.settled)move=false;
+    }
     if(hide && !move && spawnPost(b,p,from))move=true;
     if(r.sideBank && !hide){
         move=range>6;

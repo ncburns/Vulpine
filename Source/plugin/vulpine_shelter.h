@@ -123,9 +123,13 @@ inline int defendFromCover(bot_t* b,Placement& p,int usual,int lane){
     for(auto& group:posts)for(int i:group)if(i>=0){
         Vector a=wp(i);
         int run=WaypointDistanceFromTo(root,i,tm);
-        for(int j=0;j<33;j++){
+        for(int j=0;j<(tm==1?49:33);j++){
             float rad=j*.78539816f+(j>16?.39269908f:0.f);
             Vector at=a+Vector(std::cos(rad),std::sin(rad),0)*(j==0?0.f:j<=8?65.f:j<=16?120.f:j<=24?90.f:145.f);
+            if(j>=33){
+                const float angle=(j-33)*.392699082f;
+                at=a+Vector(std::cos(angle),std::sin(angle),0)*((j&1)?38.f:178.f);
+            }
             Vector stand,n;
             if(!terrain(b,at,stand,n) || std::fabs(stand.z-a.z)>14 || n.z<.9f)continue;
             float range=(stand-mark).Length2D();
@@ -146,6 +150,15 @@ inline int defendFromCover(bot_t* b,Placement& p,int usual,int lane){
                 (corner && cornerWall(stand,mark+Vector(0,0,28),true)?410.f:0.f)+
                 (masked?2400.f:0.f)-(recent?10500.f:0.f)-
                 .60f*run-.45f*std::fabs(range-330)-.45f*(stand-a).Length2D();
+            if(tm==1){
+                // Prefer a protected body, including both shoulders at
+                // the edge of cover. Keep a working trigger sightline.
+                score+=hidden*520.f+(safe?3300.f:0.f)+(masked?1700.f:0.f);
+                if(masked && crouchHidden(stand,mark+Vector(0,0,28)))score+=875;
+                if(masked && crouchHidden(stand+Vector(0,0,27),threat[0]))score+=580;
+                if(view==StandingView)score-=520;
+                if(recent)score-=11000;
+            }
             if(view==StandingView)score-=175;
             if(view==LaneView)score-=1120;
             if(!masked && watchingFlag(p)){

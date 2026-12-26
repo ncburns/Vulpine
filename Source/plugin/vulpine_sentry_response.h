@@ -4,10 +4,11 @@ struct GunReaction {
     edict_t* player=nullptr;
     unsigned graph=0;
     int stage=-1,team=-1,goal=-1,via=-1,exit=-1;
-    float spawn=-1,last=-1,review=0,pick=0,swap=0,stride=0;
+    float spawn=-1,last=-1,review=0,pick=0,swap=0,stride=0,peekAfter=0,hopAt=-1;
     edict_t* focus=nullptr;
     int serial=-1;
     Vector lateral{0,0,0};
+    bool fromLoss=false;
 };
 inline GunReaction reactions[32]{};
 inline GunReaction& reaction(bot_t* b){
@@ -51,6 +52,11 @@ inline bool freeForGun(const bot_t* b){
 // keep the original job and destination. No U-turns to chase a report.
 inline bool flankGun(bot_t* b){
     const int tm=b->current_team,src=b->current_wp,goal=b->goto_wp;
+    if(tm==0 && reaction(b).via>=0 && !lethalLane(b) && reaction(b).fromLoss){
+        auto& prev=reaction(b);
+        if(b->branch_waypoint==prev.via)b->branch_waypoint=-1;
+        prev.via=prev.exit=-1;prev.fromLoss=false;
+    }
     const auto& v=b->pEdict->v;
     if(tm<0 || tm>1 || botdontmove || !freeForGun(b) || !grounded(b) || v.waterlevel ||
        v.flags&FL_DUCKING || v.button&IN_JUMP || !vulpine::profiles::usable(src,tm) ||
@@ -78,7 +84,7 @@ inline bool flankGun(bot_t* b){
     Move temp{};temp.team=tm;temp.laneVia=b->branch_waypoint;
     reconsiderLane(b,temp,goal,true);
     if(!temp.routePicked || !indexOK(temp.laneVia))return false;
-    r.via=temp.laneVia;r.exit=temp.laneExit;peeks[b-bots].gun=nullptr;
+    r.fromLoss=lethalLane(b);r.via=temp.laneVia;r.exit=temp.laneExit;peeks[b-bots].gun=nullptr;
     return true;
 }
 struct GunAim {
@@ -103,8 +109,8 @@ inline bool aimAtGun(bot_t* b,GunAim& aim){
             if(!g.current(b) || !challengeGun(b,g.gun,g.point))continue;
             const float dist=(g.point-eye).Length();
             if((dist>3100 && v.playerclass!=TFC_CLASS_SNIPER) ||
-               (now-g.seen>5 && g.gun!=b->enemy.ptr))continue;
-            float score=dist-g.contacts*68-(g.gun==b->enemy.ptr?245:0)-(g.gun==r.focus?130:0);
+               (!g.entrenched() && now-g.seen>5 && g.gun!=b->enemy.ptr))continue;
+            float score=dist-(g.lethal?1850:g.entrenched()?850:0)-g.contacts*68-(g.gun==b->enemy.ptr?245:0)-(g.gun==r.focus?130:0);
             if(score>=best || !peekClear(b,eye,g))continue;
             best=score;chosen=&g;
         }
@@ -117,7 +123,7 @@ inline bool aimAtGun(bot_t* b,GunAim& aim){
     if(!seen){
         // Turn toward a teammate's call only when the lane is clear.
         // A report alone cannot aim the weapon through a corner.
-        if(now-chosen->seen>4 || !peekClear(b,eye,*chosen) || linedUp(b,chosen->point,.08f)){
+        if((!chosen->lethal && now-chosen->seen>4) || !peekClear(b,eye,*chosen) || linedUp(b,chosen->point,.08f)){
             r.focus=nullptr;return false;
         }
         BotSetFacing(b,chosen->point);
@@ -132,6 +138,8 @@ inline bool aimAtGun(bot_t* b,GunAim& aim){
     if(enemy.ptr!=chosen->gun)enemy.f_firstSeen=now;
     enemy.ptr=chosen->gun;enemy.seenWithFlag=false;enemy.f_lastSeen=now;
     enemy.f_seenDistance=(spot-v.origin).Length();enemy.lastLocation=spot;
+    if(v.playerclass==TFC_CLASS_SOLDIER && b->current_weapon.iId==TF_WEAPON_RPG)
+        gunRocketAim(b,enemy.ptr,eye,spot);
     aim={enemy.ptr,chosen->serial,spot,true};
     BotSetFacing(b,spot);
     return true;
@@ -163,6 +171,27 @@ inline int gunWeapon(bot_t* b,Vector spot,const char*& name){
     }
     return 0;
 }
+// Test a normal standing jump only when the obstruction actually
+// clears at jump height. The projected line never authorizes a shot.
+inline bool riseForGun(bot_t* b,edict_t* gun){
+    auto& v=b->pEdict->v;auto& r=reaction(b);
+    const auto here=standing(v);
+    if(botdontmove || b->f_think_time<r.peekAfter || !grounded(b) ||
+       v.flags&FL_DUCKING || v.waterlevel || v.velocity.Length2D()>80 ||
+       v.button&(IN_USE|IN_RELOAD) || (indexOK(b->current_wp) &&
+       (waypoints[b->current_wp].flags&exactTravel)) ||
+       boostBlocked(b,here) || !jumpHeadroom(b,here))return false;
+    Vector drift=v.velocity;drift.z=0;
+    const Vector land=here+drift*.7f;
+    if(!walkway(b,here,land) && drift.Length2D()>5)return false;
+    if(rotorJump(b,land) || !jumpHeadroom(b,land))return false;
+    Vector temp;
+    if(gunRocketAim(b,gun,v.origin+v.view_ofs,temp) ||
+       !gunRocketAim(b,gun,v.origin+v.view_ofs+drift*.31f+Vector(0,0,38),temp))return false;
+    r.hopAt=b->f_think_time;r.peekAfter=r.hopAt+1.35f;
+    v.button|=IN_JUMP;
+    return true;
+}
 inline bool fireAtGun(bot_t* b,const GunAim& aim){
     auto& v=b->pEdict->v;
     if(!aim.gun || !freeForGun(b))return false;
@@ -185,7 +214,10 @@ inline bool fireAtGun(bot_t* b,const GunAim& aim){
        (b->current_weapon.iClip<(gun==TF_WEAPON_SUPERSHOTGUN?2:1) || b->current_weapon.iClip>=255)){
         v.button|=IN_RELOAD;return true;
     }
-    if(clearShot){v.button&=~IN_RELOAD;v.button|=IN_ATTACK;}
+    if(gun==TF_WEAPON_RPG && v.playerclass==TFC_CLASS_SOLDIER){
+        if(liveRpgHit(b,aim.gun)){v.button&=~IN_RELOAD;v.button|=IN_ATTACK;}
+        else if(grounded(b) && linedUp(b,aim.spot,.96f))riseForGun(b,aim.gun);
+    }else if(clearShot){v.button&=~IN_RELOAD;v.button|=IN_ATTACK;}
     return true;
 }
 // Aiming across the path must not turn a forward command into a rush
@@ -270,6 +302,8 @@ inline bool keepGunRange(bot_t* b,const GunAim& aim){
             Vector point;
             if(!walkway(b,here,to) || !walkway(b,to,here) ||
                !gunFromEye(b,aim.gun,to+v.view_ofs,point,false))continue;
+            if(v.playerclass==TFC_CLASS_SOLDIER && b->current_weapon.iId==TF_WEAPON_RPG &&
+               !gunRocketAim(b,aim.gun,to+v.view_ofs,point))continue;
             r.lateral=step;break;
         }
     }

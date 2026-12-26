@@ -301,6 +301,83 @@ inline bool driveTurn(bot_t *b) {
     return false;
 }
 
+// Test the actual command in world space, including momentum and the
+// two shoulders. A floor between the player and liquid is a safe crossing.
+// Normal water remains traversable. On an authored dry route a deep
+// drop off a bank is an unintended shortcut. Preserve deliberate swims,
+// shallow fords, ladder exits and paths supported by a dry deck.
+inline bool exposedAcid(const bot_t* b,Vector foot,bool bank=false){
+    float water=0;
+    if(!VulpineBasin(foot,0,300,water)){
+        if(!bank || !VulpineBasin(foot,0,300,water,true) || foot.z-water<26.f)return false;
+    }
+    TraceResult t{};
+    UTIL_TraceLine(foot+Vector(0,0,17),Vector(foot.x,foot.y,water-1),ignore_monsters,b->pEdict,&t);
+    return !t.fStartSolid && !t.fAllSolid && t.flFraction>=1.f;
+}
+inline bool avoidBasin(bot_t* b){
+    auto& v=b->pEdict->v;
+    if(v.movetype==MOVETYPE_FLY || v.waterlevel || !(v.flags&FL_ONGROUND))return false;
+    auto& turn=turns[b-bots];
+    if(turning(turn,b) && turn.crossing)return false;
+    const auto at=standing(v),foot=at-Vector(0,0,36);
+    const float yaw=v.v_angle.y*.01745329252f;
+    const Vector f(std::cos(yaw),std::sin(yaw),0),right(f.y,-f.x,0);
+    Vector wish=f*b->f_move_speed+right*b->f_side_speed;
+    Vector vel(v.velocity.x,v.velocity.y,0);
+    const float speed=vel.Length2D(),run=wish.Length2D();
+    if(speed<8 && run<8)return false;
+    const float step=moveSeconds[b-bots];
+    const float stop=std::clamp(18.f+std::max(speed*.145f,step*std::max(run,speed)),29.f,146.f);
+    const bool hop=v.button&IN_JUMP;
+    const float ahead=hop?std::max(stop,std::min(360.f,.67f*std::max(speed,run))):stop;
+    float top=0;
+    bool bank=VulpineBasin(foot,ahead+13,300,top,true) && foot.z>=top+26;
+    if(bank){
+        int next=b->current_wp;
+        int dest=indexOK(b->branch_waypoint)?b->branch_waypoint:b->goto_wp;
+        auto wet=[&](int i){
+            if(!indexOK(i))return false;
+            const Vector p=waypoints[i].origin;
+            float level=0;
+            return VulpineBasin(p,0,64,level,true) && p.z<level+42.f;
+        };
+        if(wet(next) || wet(dest) ||
+           (indexOK(next) && indexOK(dest) && wet(WaypointRouteFromTo(next,dest,b->current_team))))bank=false;
+    }
+    if(!bank && !VulpineBasin(foot,ahead+13,300,top))return false;
+    auto risk=[&](Vector dir,float dist){
+        if(dir.Length2D()<1)return false;
+        dir=dir.Normalize();
+        const Vector side(-dir.y*11,dir.x*11,0);
+        for(float k=0;k<dist;k+=10){
+            Vector p=foot+dir*std::min(dist,k+10);
+            if(exposedAcid(b,p,bank) || exposedAcid(b,p+side,bank) || exposedAcid(b,p-side,bank))return true;
+        }
+        return false;
+    };
+    Vector flow=vel+wish*.60f;
+    bool brake=speed>32 && risk(vel,stop);
+    if(!brake && !risk(flow,stop) && !risk(wish,stop)){
+        if(!hop || (!risk(flow,ahead) && !risk(wish,ahead)))return false;
+        v.button&=~IN_JUMP;b->f_bunnyHopTime=b->f_think_time+.3f;return true;
+    }
+    // Counter a slide first. Otherwise steer along the nearest safe tangent
+    // toward the next route node, without changing combat aim.
+    Vector axis=brake?vel:run>8?wish:flow;
+    if(axis.Length2D()<1){directSpeed(b,Vector(0,0,0));return true;}
+    axis=axis.Normalize();
+    Vector side(-axis.y,axis.x,0);
+    if(indexOK(b->current_wp) && DotProduct(waypoints[b->current_wp].origin-at,side)<0)side=-side;
+    for(Vector d:{side,-side,-axis}){
+        Vector correction=(d-axis*(brake?1.45f:.36f)).Normalize();
+        if(risk(correction,44) || !walkway(b,at,at+correction*44))continue;
+        directSpeed(b,correction*std::min(b->f_max_speed,brake?310.f:164.f));
+        return true;
+    }
+    directSpeed(b,brake?-axis*std::min(speed,240.f):Vector(0,0,0));return true;
+}
+
 // Prevent unplanned strafes, evasions and bunny hops off dry ground.
 // The crossing controller owns deliberate jumps over the same volumes.
 inline bool avoidSlime(bot_t *b) {

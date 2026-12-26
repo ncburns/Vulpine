@@ -72,7 +72,9 @@ struct VulpineFailure {
     float until = 0;
 };
 static VulpineFailure failures[64];
+static std::vector<vulpine::Hazard> dryBanks;
 static void VulpineClear() {
+    dryBanks.clear();
     generated = {};
     sequence.clear();
     postMask=0;
@@ -161,6 +163,7 @@ static int VulpinePhasePost(int id,int team){
 // on the way to this pad. This exception applies only to intermediate
 // nodes. Never grant a job, a shortcut, or a scripted obstacle here.
 bool VulpinePastPost(int id,int team){
+    if(vulpine::ai::intakeTurn(id,team))return true;
     if(!postMask || sequence.empty() || team<0 || team>1 ||
        id<0 || id>=num_waypoints)return false;
     const auto& w=waypoints[id];
@@ -229,10 +232,27 @@ int VulpineFlagStage(int group){
             if(generated.objectives[i].group==group)return i;
     return -1;
 }
+// -1 means the waypoint script must supply the order. -2 is a
+// positively identified different layout, even if it has three markers.
+int VulpineThreeCapPhase(){
+    const int count=!sequence.empty()?int(sequence.size()):
+        VulpineStaged()?int(generated.objectives.size()):0;
+    if(!count)return -1;
+    if(count!=3 || VulpineAttacker()!=0 || roundComplete)return -2;
+    return currentPhase;
+}
+int VulpineInbound(int id){
+    if(!VulpineAutomatic() || id<0 || id>=num_waypoints || id>=int(generated.nodes.size()))return 0;
+    const auto& node=generated.nodes[id];
+    if(!(node.flags&vulpine::sentry) || (node.side>=0 && (node.side^int(flipped))!=1) ||
+       (node.phase>=0 && node.phase!=currentPhase))return 0;
+    return node.inbound;
+}
 bool VulpinePost(int id,int team) {
     if(!VulpineAutomatic())return true;
     if(id<0 || id>=num_waypoints)return false;
     const auto& p=generated.nodes[id];
+    if(team==1 && (p.flags&vulpine::sentry) && !p.inbound)return false;
     return (p.side<0 || (p.side^int(flipped))==team) && (p.phase<0 || p.phase==currentPhase);
 }
 int VulpineRefill(int post,int team) {
@@ -258,8 +278,20 @@ bool VulpineSpawnRoom(const Vector& stand) {
     }
     return false;
 }
+// Authored graphs retain the same BSP liquid metadata as generated graphs.
+// Surface height is checked separately from XY so a bridge stays usable.
+bool VulpineBasin(const Vector& feet,float radius,float depth,float& surface,bool water){
+    bool found=false;
+    for(const auto& a:(water?dryBanks:generated.acids)){
+        if(feet.x<a.lo.x-radius || feet.x>a.hi.x+radius ||
+           feet.y<a.lo.y-radius || feet.y>a.hi.y+radius ||
+           feet.z>a.hi.z+depth || feet.z<a.lo.z-2)continue;
+        if(!found || surface<a.hi.z)surface=a.hi.z;
+        found=true;
+    }
+    return found;
+}
 bool VulpineHazard(const Vector& feet) {
-    if(!VulpineAutomatic())return false;
     for(const auto& m:generated.acids)
         if(feet.x>=m.lo.x && feet.x<=m.hi.x && feet.y>=m.lo.y && feet.y<=m.hi.y &&
            feet.z>=m.lo.z-42 && feet.z<m.hi.z-1)return true;
@@ -501,14 +533,14 @@ void VulpineMapStart() {
     const bool authored=WaypointLoad(nullptr) || num_waypoints;
     if(mod_id != TFC_DLL || !vulpine::validName(name))return;
     if(authored){
-        // Read objective and spawn metadata only. Never generate routes, create a
+        // Read objective, liquid and spawn metadata only. Never generate routes, create a
         // cache, or replace an authored navigation file on this path.
         if(num_waypoints>=8 && g_engfuncs.pfnLoadFileForMe && g_engfuncs.pfnFreeFile){
             char level[64];snprintf(level,sizeof level,"maps/%s.bsp",name);
             int n=0;
             auto* data=LOAD_FILE_FOR_ME(level,&n);
             if(data){
-                if(n>0)sequence=vulpine::readRelay(data,size_t(n),&generated.rooms,&generated.switches);
+                if(n>0)sequence=vulpine::readRelay(data,size_t(n),&generated.rooms,&generated.switches,&generated.acids,&dryBanks);
                 FREE_FILE(data);
                 VulpineMatchPosts();
             }

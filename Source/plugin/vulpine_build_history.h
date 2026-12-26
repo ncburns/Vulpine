@@ -12,6 +12,8 @@ struct BuildHistory {
     const edict_t* gun=nullptr;
     int gunSerial=0;
     bool turned=false;
+    float reversedSince=0;
+    bool bearingChecked=false;
 };
 inline BuildHistory recentBuilds[32]{};
 inline int redGoal(const bot_t* b){
@@ -51,7 +53,8 @@ struct StagePost {
 struct StageDefence {
     unsigned graph=0;
     int cap=-1,home=-1,team=-1,count=0;
-    StagePost slots[2]{};
+    StagePost slots[8]{};
+    bool authored=false;
     float retry=0;
 };
 inline StageDefence opening{};

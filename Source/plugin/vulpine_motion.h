@@ -1,9 +1,13 @@
+// Modified for Vulpine on 2026-12-25.
+// Modified for Vulpine on 2026-12-24.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Local decisions and ordinary client inputs.
 #ifndef VULPINE_MOTION_H
 #define VULPINE_MOTION_H
 #include "tf_defs.h"
+#include "vulpine_nav.h"
+#include "vulpine_rockets.h"
 extern int bot_use_grenades;
 extern bool botdontshoot;
 namespace vulpine::ai {
@@ -34,6 +38,83 @@ struct Move {
     Boost boost=Rocket;
 };
 inline Move state[32]{};
+
+// Optional console telemetry. Measure the first touchdown even if the
+// carrier loses the objective or the coordinated task has already ended.
+struct FlightSample {
+    edict_t* player=nullptr;
+    float born=0, start=0, peak=0;
+    int cap=-1, type=0, serial=0;
+    bool flying=false;
+};
+inline FlightSample flights[32]{};
+// A missed landing is evidence about this takeoff, class and target.
+// Keep it across deaths, expire it on a new map or a clock reset.
+struct ShortLanding {
+    unsigned graph=0;
+    Vector start{0,0,0};
+    int cap=-1;
+    float when=-1;
+};
+inline ShortLanding shortLandings[16]{};
+inline Vector flightStart[32]{};
+inline bool recentShortLanding(int cls,int cap,Vector start,float now){
+    if(cls<=0 || cls>=16)return false;
+    const auto& a=shortLandings[cls];
+    return a.cap==cap && a.graph==vulpineGraphRevision && now>=a.when &&
+        now-a.when<80 && (a.start-start).Length()<115;
+}
+inline bool flightLog(){
+    return g_engfuncs.pfnServerPrint && g_engfuncs.pfnCVarGetFloat && CVAR_GET_FLOAT("vulpine_jump_log")>=1;
+}
+inline void flightEvent(bot_t* b,const char* event,int cap,int type=4,float peak=0){
+    if(!flightLog() || !b || !b->pEdict || !indexOK(cap))return;
+    const auto& v=b->pEdict->v;
+    Vector d=wp(cap)-v.origin;
+    char line[240];
+    snprintf(line,sizeof(line),"[flight] %.3f %s slot=%d class=%d kind=%d target=%d xy=%.1f dz=%.1f speed=%.1f vz=%.1f maxVz=%.1f flag=%d\n",
+        gpGlobals->time,event,int(b-bots),v.playerclass,type,cap,d.Length2D(),d.z,v.velocity.Length2D(),v.velocity.z,peak,int(b->bot_has_flag));
+    g_engfuncs.pfnServerPrint(line);
+}
+inline void trackFlight(bot_t* b,int cap,int type){
+    if(!b || !b->pEdict || !gpGlobals || (type!=4 && !flightLog()))return;
+    flightStart[b-bots]=b->pEdict->v.origin;
+    flights[b-bots]={b->pEdict,b->last_spawn_time,gpGlobals->time,0,cap,type,b->pEdict->serialnumber,false};
+    flightEvent(b,"jump",cap,type);
+}
+namespace launchMemory {inline void outcome(bot_t*,const char*,float);}
+inline void readFlight(bot_t* b){
+    auto& s=flights[b-bots];
+    if(!s.player)return;
+    float t=gpGlobals->time-s.start;
+    if(s.player!=b->pEdict || s.serial!=s.player->serialnumber || t<0 || s.born!=b->last_spawn_time){s={};return;}
+    const auto& v=s.player->v;
+    const char* result=nullptr;
+    s.peak=std::max(s.peak,v.velocity.z);
+    if(v.deadflag!=DEAD_NO || v.health<=0)result="death";
+    else if(t>6)result="timeout";
+    else if(!(v.flags&FL_ONGROUND))s.flying=true;
+    else if(s.flying){
+        result="touchdown";
+        if(s.type==4 && indexOK(s.cap) && b->bot_has_flag && s.peak>400 &&
+           v.playerclass>0 && v.playerclass<16 && !v.waterlevel){
+            const auto start=flightStart[b-bots];
+            const Vector d=wp(s.cap)-start, remaining=wp(s.cap)-v.origin;
+            Vector axis(d.x,d.y,0);
+            if(axis.Length2D()>375 && DotProduct(remaining,axis.Normalize())>185){
+                shortLandings[v.playerclass]={vulpineGraphRevision,start,s.cap,gpGlobals->time};
+                flightEvent(b,"short",s.cap,4,s.peak);
+            }
+            // Keep moving along the approach while lining up a second
+            // takeoff. A short landing isn't an order to jump immediately.
+            auto& m=state[b-bots];
+            if(m.player==s.player && remaining.Length2D()>110)
+                m.cooldown=std::max(m.cooldown,gpGlobals->time+.48f);
+        }
+    }
+    else if(t>.35f)result="grounded";
+    if(result){if(s.type==4)launchMemory::outcome(b,result,s.peak);flightEvent(b,result,s.cap,s.type,s.peak);s={};}
+}
 inline int capFor(const Move& m){return m.goal>=0 ? m.goal : (m.stage>=0 && m.stage<3 ? m.stage+3 : -1);}
 inline bool attacking(const bot_t* b){return b->bot_has_flag && (!b->current_team || vulpine::profiles::runner(b));}
 inline bool onRun(const bot_t* b,const Move& m){return b->bot_has_flag && (m.goal>=0 || !m.team) && indexOK(capFor(m));}
@@ -273,7 +354,7 @@ inline bool sweepLane(bot_t* b){
     }
     if(dir.Length2D()<1)return false;
     float t=b->f_think_time+float(b-bots)*.71f;
-    float yaw=std::atan2(dir.y,dir.x)+(VulpineAutomatic()?.31f:1.08f)*std::sin(t*1.22f);
+    float yaw=std::atan2(dir.y,dir.x)+(VulpineAutomatic()?.31f:b->current_team==1?.14f:1.08f)*std::sin(t*1.22f);
     float slope=std::clamp(dir.z/dir.Length2D(),-.38f,.26f)+.105f*std::sin(t*2.44f)-.04f;
     BotSetFacing(b,v.origin+v.view_ofs+Vector(std::cos(yaw),std::sin(yaw),slope)*900);
     b->f_view_change_time=b->f_think_time+.2f;
@@ -835,11 +916,11 @@ inline bool arcClear(bot_t* b,Vector a,Vector z,float peak,Vector bow=Vector(0,0
     a.z+=3;z.z+=3;
     const float scale=2*peak-h+2*std::sqrt(peak*(peak-h));
     Vector prev=a;
-    const int steps=bow.Length2D()>0?24:15;
+    const int steps=(z-a).Length2D()>1350?40:24;
     for(int i=1;i<=steps;i++){
         float u=float(i)/steps;
         Vector next=a+(z-a)*u+(Vector(0,0,scale)+bow*4)*(u*(1-u));
-        if(!hullFree(b->pEdict,prev,next)) return false;
+        if(rotorSpan(b,prev,next) || !hullFree(b->pEdict,prev,next)) return false;
         prev=next;
     }
     return true;
@@ -892,19 +973,36 @@ inline bool heavyLane(bot_t* b,Vector start,Vector end){
     const float rise=floorZ(end)-floorZ(start);
     return rise<=.125f && rise>=-78 && hullFree(b->pEdict,start+Vector(0,0,5),end+Vector(0,0,5));
 }
-inline bool take(bot_t* b,Move& m,int from,int land,Boost boost,float peak=315,bool here=false,bool low=false) {
+// A flag runner can air-strafe around a corner if both legs are
+// visible, the starting tangent is wide enough and the *curved* hull
+// (with inside clearance) passed cornerPath. Never blind-jump a wall.
+inline bool scoringRunway(bot_t* b,Vector start,Vector land,Vector bow){
+    if(!b->bot_has_flag)return clearRunway(b,start,land);
+    if(bow.Length2D()<1 && clearRunway(b,start,land))return true;
+    Vector tangent=land-start+bow*4;tangent.z=0;
+    const Vector step(0,0,12),eye(0,0,28),mid=(start+land)*.5f+bow+eye;
+    if(!sweepJump(b,start+step,start+step+tangent.Normalize()*96.f))return false;
+    if(bow.Length2D()<1)return clear(start+eye,land+eye);
+    return clear(start+eye,mid) && clear(mid,land+eye);
+}
+inline bool take(bot_t* b,Move& m,int from,int land,Boost boost,float peak=315,bool here=false,bool low=false,const Vector* strip=nullptr) {
     auto& v=b->pEdict->v;
+    if(!b->current_team && (!indexOK(land) || land!=capFor(m) ||
+        !(waypoints[land].flags&W_FL_TFC_FLAG_GOAL)))return false;
     if((boost==Rocket || boost==Combo) && !rocketAllowed(b,land))return false;
     if(!durable(b,boost) || !WaypointAvailable(land,m.team) || !WaypointAvailable(from,m.team)) return false;
     const bool nade=boost!=Rocket;
-    // Never spend a Blue Soldier's frag on a rollout or waypoint hop.
-    // It can supplement a loaded rocket only on a live flag-to-pad run.
-    if((!m.team || blueAssault(m)) && v.playerclass==TFC_CLASS_SOLDIER && nade &&
-       (boost!=Combo || !onRun(b,m) || land!=capFor(m) ||
-        b->current_weapon.iId!=TF_WEAPON_RPG || b->current_weapon.iClip<1))return false;
+    // No rollout frags. A carrier without a loaded rocket can still
+    // make a timed frag jump to the scoring pad.
+    if((!m.team || blueAssault(m)) && v.playerclass==TFC_CLASS_SOLDIER && nade){
+        const bool loaded=b->current_weapon.iId==TF_WEAPON_RPG && b->current_weapon.iClip>0;
+        if(!onRun(b,m) || land!=capFor(m) || boost!=(loaded?Combo:HandFrag))return false;
+    }
     if(nade && (!bot_use_grenades || b->grenades[boost==HandConc?SecondaryGrenade:PrimaryGrenade]<1)) return false;
     if((boost==Rocket || boost==Combo) && b->current_weapon.iId!=TF_WEAPON_RPG && !(v.weapons&(1<<TF_WEAPON_RPG))) return false;
-    const Vector start=here?standing(v):wp(from);
+    const Vector start=here?standing(v):strip?*strip:wp(from);
+    if(strip && (!indexOK(from) || !dryStep(b,start)))return false;
+    if(boostBlocked(b,standing(v)) || boostBlocked(b,start) || !jumpHeadroom(b,start))return false;
     if(heavyClass(b)){
         if(boost!=HandFrag || !heavyLane(b,start,wp(land)) ||
            (!here && (start-v.origin).Length2D()>100 && !hullFree(b->pEdict,
@@ -923,7 +1021,9 @@ inline bool take(bot_t* b,Move& m,int from,int land,Boost boost,float peak=315,b
     if((boost==Rocket && b->current_weapon.iId==TF_WEAPON_RPG && b->current_weapon.iClip<1) ||
        ((here || !b->bot_has_flag || !nade) &&
            !cleanLaunch(b,start,b->bot_has_flag ? (boost==HandConc?64.f:nade?112.f:90.f) : (nade?165.f:110.f))) ||
-           !flightPath(b,start,wp(land),peak,bow) || !landingOpen(b,start,wp(land),peak))return false;
+           !flightPath(b,start,wp(land),peak,bow) ||
+           (!b->current_team && (!scoringRunway(b,start,wp(land),bow) ||
+               (!b->bot_has_flag && bow.Length2D()>0))) || !landingOpen(b,start,wp(land),peak))return false;
     m.shortOf=Vector(0,0,0);
     m.bow=bow;
     m.start=start;m.peak=peak;m.direct=here;m.rollout=low;m.stride=false;
@@ -971,6 +1071,7 @@ inline bool routeLaunch(bot_t*,Move&,int);
 // A carrier evaluates the actual spot underfoot, even with an enemy in
 // view. Estimate a feasible hull arc to the live cap and reject walls,
 // overhangs, unreasonably fast trajectories or a crowded blast zone.
+inline bool behindCover(const bot_t*,Vector);
 inline bool directCap(bot_t* b, Move& m) {
     const auto& v=b->pEdict->v;
     if(!onRun(b,m) ||
@@ -981,28 +1082,36 @@ inline bool directCap(bot_t* b, Move& m) {
     const bool conc=(scout || v.playerclass==TFC_CLASS_MEDIC) && b->grenades[SecondaryGrenade]>0;
     // A Spy with the flag uses the primary handheld and is free to
     // leave the sentry ambush job. No caltrops as a Scout fallback.
-    const bool combo=soldier && (!m.team || blueAssault(m));
+    const bool combo=soldier && (!m.team || blueAssault(m)) &&
+        b->current_weapon.iId==TF_WEAPON_RPG && b->current_weapon.iClip>0;
     const Boost hand=combo?Combo:conc?HandConc:HandFrag;
     const bool timed=bot_use_grenades && durable(b,hand) &&
-        (!combo || (b->current_weapon.iId==TF_WEAPON_RPG && b->current_weapon.iClip>0)) &&
         (conc || (!scout && b->grenades[PrimaryGrenade]>0));
     const bool rocket=soldier && durable(b,Rocket) &&
         (b->current_weapon.iId==TF_WEAPON_RPG?b->current_weapon.iClip>0:(v.weapons&(1<<TF_WEAPON_RPG))!=0);
     if(!timed && !rocket)return false;
-    auto attempt=[&](int id,Boost type,bool here){
-        Vector start=here?standing(v):wp(id);
+    auto attempt=[&](int id,Boost type,bool here,const Vector* strip=nullptr){
+        const Vector start=here?standing(v):strip?*strip:wp(id);
+        // Prime in cover or beyond the gun's reach. A running jump can
+        // cross into view at takeoff, unlike waiting there for a fuse.
+        if(type!=Rocket && capGun(b,cap) && !behindCover(b,standing(v)))return false;
         const Vector delta=wp(cap)-start;
         if(delta.Length2D()<(delta.z>40?130:170))return false;
         float peak=capArc(b,start,wp(cap),type);
-        if(peak<0 || !take(b,m,id,cap,type,peak,here))return false;
+        if(peak<0 || !take(b,m,id,cap,type,peak,here,false,strip))return false;
         b->goto_wp=cap;b->branch_waypoint=-1;b->flag_toss_target_index=0;
         return true;
     };
+    // A full-strength Soldier can combine on a long or uphill gap where
+    // a single rocket often falls short. Keep quick, low launches cheap.
+    const auto gap=wp(cap)-standing(v);
+    if(combo && timed && rocket && gap.z>=-8 && gap.Length2D()>=(gap.z>=96?675.f:745.f) &&
+       gap.Length2D()<=finalRocketRange && b->f_think_time-b->last_spawn_time>2 &&
+       attempt(cap,Combo,true))return true;
     if(rocket && attempt(cap,Rocket,true))return true;
     if(!timed)return false;
-    if(!soldier && attempt(cap,hand,true))return true;
-    // Use a rocket alone when already in range. Reserve a combo for
-    // a timed run-up outside spawn, with headroom over the final stretch.
+    if(!combo && attempt(cap,hand,true))return true;
+    // Only plan a distant combo with room for a timed run-up.
     if(combo){
         const int home=m.goal<0?m.stage:vulpine::profiles::map.home[m.team];
         float distance=(v.origin-wp(cap)).Length2D();
@@ -1024,9 +1133,28 @@ inline bool directCap(bot_t* b, Move& m) {
         int next=WaypointRouteFromTo(at,via>=0?via:cap,m.team);
         if(!indexOK(next)||next==at||!WaypointAvailable(next,m.team)||VulpineCross(at,next)||
            (waypoints[next].flags&(W_FL_LADDER|W_FL_CROUCH|W_FL_LIFT|W_FL_PATHCHECK|W_FL_JUMP)))break;
-        run+=(wp(next)-wp(at)).Length();at=next;
-        if(run>speed*3.48f)break;
-        if((via<0 || at==via) && run>=speed*.82f && floorAt(b,wp(at)) && attempt(at,hand,false))return true;
+        const Vector leg=wp(next)-wp(at);
+        const float span=leg.Length();
+        run+=span;
+        if((via<0 || next==via) && run<=speed*3.48f && run>=speed*.82f &&
+           floorAt(b,wp(next)) && attempt(next,hand,false))return true;
+        // A useful takeoff can lie between two authored nodes. Stay on
+        // the selected leg and use its far end for navigation until the
+        // last strides. The actual launch position is rechecked at the fuse.
+        if(via<0 && span>=90 && span<390 && std::fabs(leg.z)<32 &&
+           !(waypoints[at].flags&(W_FL_LADDER|W_FL_LIFT|W_FL_CROUCH|W_FL_WALK|W_FL_PATHCHECK)) &&
+           !(waypoints[next].flags&W_FL_WALK)){
+            const float back=std::min(84.f,span*.5f);
+            const Vector strip=wp(next)-leg*(back/span);
+            Vector ahead=wp(cap)-strip;ahead.z=0;
+            if(run-back>=speed*.82f && run-back<=speed*3.4f && ahead.Length2D()<=902 &&
+               ahead.Length2D()>=245 && DotProduct(leg.Normalize(),ahead.Normalize())>.47f &&
+               dryStep(b,strip) && dryStep(b,strip-leg.Normalize()*25) &&
+               dryStep(b,strip+leg.Normalize()*25) &&
+               sweepJump(b,wp(at)+Vector(0,0,5),wp(next)+Vector(0,0,5)) &&
+               attempt(next,hand,false,&strip))return true;
+        }
+        at=next;
     }
     // On a long carry, spend only a spare handheld on an intermediate
     // straight or curved leg. Keep the last grenade for the scoring run.
@@ -1205,7 +1333,7 @@ inline void angleRocket(bot_t* b,const Move& m,const Vector& target) {
 // Predict the descending crossing of the pad using live velocity.
 // Air steering is expressed solely as forward/side inputs. The game
 // retains the impulse, gravity, air acceleration and speed cap.
-inline bool airSteer(bot_t* b, Vector target,bool pad){
+inline bool airSteer(bot_t* b, Vector target,bool pad,bool pipes=false){
     auto& v=b->pEdict->v;
     float g=g_engfuncs.pfnCVarGetFloat?CVAR_GET_FLOAT("sv_gravity"):800.f;
     if(g<100 || g>2000)g=800;
@@ -1214,6 +1342,26 @@ inline bool airSteer(bot_t* b, Vector target,bool pad){
     float time=std::clamp((v.velocity.z+std::sqrt(std::max(0.f,v.velocity.z*v.velocity.z+2*g*z)))/g,.10f,1.95f);
     Vector d=target-v.origin;d.z=0;
     Vector vel=v.velocity;vel.z=0;
+    if(pad && vel.Length2D()>(pipes?420.f:320.f) && time>.12f){
+        // Braking a high impulse takes a measurable fraction of flight.
+        Vector delta=d*(1.f/time)-vel;
+        float miss=delta.Length2D();
+        // When drift dominates, steer across the current heading first.
+        // Reversing the entire vector would waste a sound approach.
+        Vector heading=vel.Normalize();
+        float excess=-DotProduct(delta,heading);
+        float lateral=std::fabs(delta.x*heading.y-delta.y*heading.x);
+        if(miss>12 && excess>0 && (pipes || excess>=lateral || vel.Length2D()>530.f || v.velocity.z<=0)){
+            v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
+            // A crouched player has less braking authority. Keep the
+            // standing hull that was checked by the flight planner.
+            if(pipes && v.velocity.z>0)v.button|=IN_DUCK;
+            else v.button&=~IN_DUCK;
+            BotSetFacing(b,target);
+            steer(b,v.origin+delta,std::min(b->f_max_speed,miss*6),false);
+            return true;
+        }
+    }
     // A rising flag carrier also needs to preserve the impulse. A hard
     // lateral correction in the cap's frame can point back against the
     // actual flight path even when the forward component is positive.
@@ -1234,7 +1382,11 @@ inline bool airSteer(bot_t* b, Vector target,bool pad){
         if(v.velocity.z>0)v.button|=IN_DUCK;
         // A capture is a real aim point even while steering across the
         // flight path. Only ordinary waypoints allow looking past them.
-        BotSetFacing(b,pad?target:v.origin+v.view_ofs+heading*std::max(160.f,ahead)+side*(off*blend));
+        // Keep the view on the curve until the final approach. The
+        // actual side input stays in world space through reproject().
+        if(ahead>160 && std::fabs(off)>25)
+            BotSetFacing(b,v.origin+v.view_ofs+bankHeading(heading,d)*200);
+        else BotSetFacing(b,pad?target:v.origin+v.view_ofs+heading*std::max(160.f,ahead)+side*(off*blend));
         steer(b,v.origin+wish,std::min(b->f_max_speed,wish.Length()*3.f),false);
         return true;
     }
@@ -1247,7 +1399,7 @@ inline bool airSteer(bot_t* b, Vector target,bool pad){
     // Preserve speed on through routes. On a capture, only counter a
     // predicted overshoot once the boost has actually been delivered.
     float side=across*2.5f/time;
-    if(std::fabs(across)<4 && d.Length()>110 && vel.Length2D()>150 && forward>0)
+    if(!pad && std::fabs(across)<4 && d.Length()>110 && vel.Length2D()>150 && forward>0)
         side=(int(b->f_think_time*8)&1?1.f:-1.f)*std::min(88.f,forward*1.4f);
     Vector wish=line*forward+lateral*side;
     if(pad && d.Length()<9)wish=vel*(-1.f);
@@ -1257,6 +1409,22 @@ inline bool airSteer(bot_t* b, Vector target,bool pad){
     steer(b,v.origin+wish,std::min(b->f_max_speed,wish.Length()*3.f),false);
     return true;
 }
+// Use a separate timing curve for each handheld. In matched drills
+// a frag gained height but shed horizontal speed with a later jump.
+// A conc kept nearly the same horizontal speed over the same window.
+// The combo also needs enough time for the rocket before the fuse.
+inline float handReleaseAge(Boost type,Vector delta,float peak){
+    float normal=concTime(delta);
+    float rise=std::max(delta.z+35.f,peak);
+    if(type==HandFrag){
+        float sooner=std::clamp((298.f-rise)*.00038f,0.f,.046f);
+        float planned=std::max(3.58f,normal-sooner);
+        // Do not strand a 10 Hz bot between the 3.6 and 3.7 ticks.
+        return planned>3.598f && planned<3.63f?3.598f:planned;
+    }
+    if(type==Combo)return std::min(normal,3.69f);
+    return normal;
+}
 inline bool jumpRun(bot_t* b,Move& m) {
     auto& v=b->pEdict->v;
     const float now=b->f_think_time, age=now-m.prime;
@@ -1264,7 +1432,7 @@ inline bool jumpRun(bot_t* b,Move& m) {
     const bool timed=m.boost!=Rocket;
     Vector target=wp(m.land)+m.shortOf;
     const Vector start=m.start;
-    const float takeoff=timed?concTime(target-standing(v)):0.f;
+    const float takeoff=timed?handReleaseAge(m.boost,target-standing(v),m.peak):0.f;
     const float d=(start-v.origin).Length2D();
     b->f_dontEvadeTime=now+.25f;
     b->f_pause_time=0;
@@ -1272,6 +1440,7 @@ inline bool jumpRun(bot_t* b,Move& m) {
     b->branch_waypoint=-1;
     if(now>=m.limit || v.waterlevel || b->nadePrimed || botdontshoot) return finish(b,m);
     if(m.mode==RunUp) {
+        if(boostBlocked(b,standing(v)) || boostBlocked(b,start))return finish(b,m);
         if(!durable(b,m.boost) || (m.carrying && !b->bot_has_flag) ||
            (!m.direct && !b->bot_has_flag && b->enemy.ptr && b->enemy.f_seenDistance<235) ||
            (timed && age>=3.91f && d>96 && !m.carrying))return finish(b,m);
@@ -1303,11 +1472,15 @@ inline bool jumpRun(bot_t* b,Move& m) {
             float lead=std::clamp((lane.Length()-126.f)/std::max(180.f,runningSpeed(b)),.24f,.54f);
             float left=takeoff-age;
             float speed=left<=lead?b->f_max_speed:std::clamp(
-                (lane.Length()-std::min(450.f,198.f+lead*runningSpeed(b)))/
+                (lane.Length()-std::min(725.f,(m.boost==HandConc?480.f:m.boost==Combo?545.f:540.f)+lead*runningSpeed(b)))/
                 std::max(.25f,left-lead),0.f,b->f_max_speed);
             Vector dir=lane.Normalize();
             Vector preview;
-            if(speed>0 && (footing(b,dir,48)<47 || !flightPath(b,standing(v)+dir*38,target,m.peak,preview)))speed=0;
+            if(speed>0 && (footing(b,dir,48)<47 || (left>lead && !flightPath(b,standing(v)+dir*38,target,m.peak,preview))))speed=0;
+            // A short runway needs only a partial run-up for a frag.
+            // A full sprint sends both the frag and combo past the pad.
+            if(m.boost==HandFrag || m.boost==Combo)
+                speed=std::min(speed,runningSpeed(b)*std::clamp(lane.Length2D()/(m.boost==Combo?905.f:790.f),.79f,1.f));
             steer(b,launchAim(m,target),speed);
             return true;
         }
@@ -1316,6 +1489,7 @@ inline bool jumpRun(bot_t* b,Move& m) {
             // Match the remaining distance without changing the player's physics.
             float remain=float(WaypointDistanceFromTo(b->current_wp,m.from,m.team));
             if(indexOK(b->current_wp)) remain+=(wp(b->current_wp)-v.origin).Length2D();
+            if(m.carrying && indexOK(m.from))remain-=(wp(m.from)-start).Length2D();
             if(remain>0 && age<3.2f) {
                 float pace=std::clamp(remain/std::max(.12f,takeoff-.27f-age),.38f*runningSpeed(b),b->f_max_speed);
                 b->f_move_speed=std::min(b->f_move_speed,pace);
@@ -1333,6 +1507,13 @@ inline bool jumpRun(bot_t* b,Move& m) {
             }
             b->f_move_speed=b->f_side_speed=0;
             if(timed && age>3.72f) return finish(b,m);
+            return true;
+        }
+        if(rocket && !timed && m.carrying && m.direct && blueAssault(m) && grounded(b) &&
+           (target-v.origin).Length2D()>455 && now-m.prime<.42f &&
+           DotProduct((launchAim(m,target)-v.origin).Normalize(),v.velocity)<runningSpeed(b)*.84f &&
+           footing(b,(launchAim(m,target)-v.origin).Normalize(),48)>46){
+            angleRocket(b,m,launchAim(m,target));
             return true;
         }
         if(rocket && m.readyAt>now && !timed){
@@ -1376,12 +1557,15 @@ inline bool jumpRun(bot_t* b,Move& m) {
             return true;
         }
         if(!rocket && !m.carrying && (!dryStep(b,standing(v)) || !dryStep(b,target)))return finish(b,m);
+        if(!m.team && (m.land!=capFor(m) || !scoringRunway(b,standing(v),target,m.bow) ||
+           !arcClear(b,standing(v),target,m.peak,m.bow)))return finish(b,m);
         if(!m.carrying && !flightPath(b,standing(v),target,m.peak,m.bow)){
             m.cooldown=now+.18f;
             return finish(b,m);
         }
         m.start=standing(v);
         if(!landingOpen(b,m.start,target,m.peak)){
+            if(!m.team)return finish(b,m);
             // A late arrival can invalidate a landing after priming. Leave
             // space on the near side and finish the approach on foot.
             Vector line=target-m.start;line.z=0;
@@ -1397,12 +1581,13 @@ inline bool jumpRun(bot_t* b,Move& m) {
             }
             if(!open){m.retryCap=now+.24f;return finish(b,m);}
         }
+        if(!jumpHeadroom(b,m.start) || !arcClear(b,m.start,target,m.peak,m.bow))return finish(b,m);
         if(timed && !forwardConc(b,launchAim(m,target)-m.start))return finish(b,m);
         if(rocket)angleRocket(b,m,launchAim(m,target));
         else steer(b,launchAim(m,target),b->f_max_speed);
         v.button|=IN_JUMP;
         if(rocket)m.rockets=b->current_weapon.iClip;
-        m.mode=Air;m.jump=now;
+        m.mode=Air;m.jump=now;trackFlight(b,m.land,int(m.boost));
         return true;
     }
     const float fly=now-m.jump;
@@ -1582,6 +1767,7 @@ inline bool shootStructure(bot_t* b,Vector point,bool runner){
 }
 #include "vulpine_runner.h"
 #include "vulpine_repair.h"
+inline bool shootPadInLane(bot_t* b,Vector goal);
 inline bool fireOnWay(bot_t* b,int cap){
     auto& v=b->pEdict->v;
     if(botdontshoot || !grounded(b) || v.waterlevel || v.movetype==MOVETYPE_FLY ||
@@ -1601,7 +1787,7 @@ inline bool fireOnWay(bot_t* b,int cap){
         b->lastEnemySentryGun=e;
         if(shootStructure(b,spot,true))return true;
     }
-    return false;
+    return shootPadInLane(b,goal);
 }
 struct ExitWatch {
     edict_t* player=nullptr;edict_t* pad=nullptr;
@@ -1609,12 +1795,7 @@ struct ExitWatch {
 };
 inline ExitWatch sightings[32]{};
 inline bool exitSpot(bot_t* b,edict_t* e,Vector& point){
-    if(!e || e->free || !e->v.classname || std::strcmp(STRING(e->v.classname),"building_teleporter") ||
-       e->v.health<=0 || e->v.effects&EF_NODRAW || e->v.flags&FL_KILLME ||
-       e->v.iuser1==W_FL_TFC_TELEPORTER_ENTRANCE)return false;
-    int tm=BotTeamColorCheck(e);
-    if(tm<0 && (e->v.team==1 || e->v.team==2))tm=e->v.team-1;
-    if(tm!=1-b->current_team)return false;
+    if(!hostilePad(b,e))return false;
     point=e->v.absmax.z>e->v.absmin.z?center(e):e->v.origin+Vector(0,0,5);
     auto& v=b->pEdict->v;
     Vector eye=v.origin+v.view_ofs;
@@ -1622,11 +1803,31 @@ inline bool exitSpot(bot_t* b,edict_t* e,Vector& point){
     if(dist>1150 || !linedUp(b,point,dist<130?.08f:.60f))return false;
     TraceResult tr{};
     UTIL_TraceLine(eye,point,dont_ignore_monsters,b->pEdict,&tr);
-    return tr.pHit==e || (!tr.fStartSolid && !tr.fAllSolid && tr.flFraction>=1.f);
+    return !tr.fStartSolid && !tr.fAllSolid && (tr.pHit==e || (!tr.pHit && tr.flFraction>=1.f));
+}
+// A carrier may fire the equipped weapon straight down the running
+// lane. Do not leave that lane, stop for a pad or start a build hunt.
+inline bool shootPadInLane(bot_t* b,Vector goal){
+    if(!b->bot_has_flag || b->enemy.ptr || !g_engfuncs.pfnFindEntityByString ||
+       goal.Length2D()<1 || b->f_blinded_time>b->f_think_time)return false;
+    const Vector axis=goal.Normalize();edict_t* e=nullptr;
+    while((e=FIND_ENTITY_BY_CLASSNAME(e,"building_teleporter")) && !FNullEnt(e)){
+        Vector point;
+        if(!exitSpot(b,e,point))continue;
+        Vector d=point-b->pEdict->v.origin;d.z=0;
+        if(DotProduct(d.Normalize(),axis)>.90f && shootStructure(b,point,true))return true;
+    }
+    return false;
+}
+inline bool destroyExitBlocked(const bot_t* b){
+    return BufferedJobIndex(b,JOB_GET_UNSTUCK)>=0 || BufferedJobIndex(b,JOB_BIN_GRENADE)>=0 ||
+       BufferedJobIndex(b,JOB_ROCKET_JUMP)>=0 || BufferedJobIndex(b,JOB_CONCUSSION_JUMP)>=0 ||
+       (b->pEdict->v.playerclass==TFC_CLASS_SNIPER && charges[b-bots].active);
 }
 inline bool destroyExit(bot_t* b){
     auto& v=b->pEdict->v;
-    if(b->bot_has_flag || b->nadePrimed || botdontshoot || v.movetype==MOVETYPE_FLY ||
+    if(destroyExitBlocked(b) || !g_engfuncs.pfnFindEntityByString || b->sentryThrow.gun || b->f_blinded_time>b->f_think_time ||
+       b->bot_has_flag || b->nadePrimed || botdontshoot || v.movetype==MOVETYPE_FLY ||
        v.waterlevel || !grounded(b) || v.playerclass==TFC_CLASS_CIVILIAN || b->enemy.ptr ||
        pipeDuty(b) || tending(b) || buildingHere(b) || gateRun(b) || gateClaim(b) || requested(b) ||
        BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0 || BufferedJobIndex(b,JOB_DEFEND_FLAG)>=0 ||
@@ -1650,11 +1851,14 @@ inline bool destroyExit(bot_t* b){
     if(!r.pad)return false;
     if(now>r.until){r.pad=nullptr;r.again=now+.65f;return false;}
     if(!shootStructure(b,point,false))return false;
+    v.button&=~(IN_JUMP|IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
+    b->f_bunnyHopTime=now+.20f;
     b->f_move_speed=b->f_side_speed=0;
     b->f_current_wp_deadline=now+BOT_WP_DEADLINE;
     return true;
 }
 inline void chooseBranch(bot_t*,Move&,int);
+#include "vulpine_breakthrough.h"
 inline bool runFlag(bot_t* b,Move& m) {
     if(!onRun(b,m) || (b->nadePrimed && !b->sentryThrow.gun) ||
        BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0 ||
@@ -1702,6 +1906,7 @@ inline bool runFlag(bot_t* b,Move& m) {
     }
     if(!indexOK(b->current_wp))BotFindCurrentWaypoint(b);
     if(!indexOK(b->current_wp))return false;
+    if(relieveCap(b,cap))return true;
     if(m.goal>=0)chooseBranch(b,m,cap);else pickLane(b,m);
     reconsiderLane(b,m,cap);
     if(indexOK(b->branch_waypoint))b->lastgoto_wp=cap;
@@ -1839,6 +2044,15 @@ inline int openingStart(bot_t* b){
 // Reserve the defender's pack during a confirmed countdown. Check this
 // before cap defense, support, and optional teleporter jobs. Only the
 // planting input waits for the scheduled server tick.
+// Dustbowl moves living players to the next spawn. A Demoman who
+// spent the last detpack can retain a zero HUD value across that move.
+// Keep the new gate assignment. Only a real planted entity confirms a set.
+inline bool handoffGate(const bot_t* b){
+    const auto& c=gateTime::clock;
+    return c.map==gateTime::Dust && (c.stage==1 || c.stage==2) &&
+        b->current_team==1 && b->detpack==0 && c.opening>b->f_think_time &&
+        padIndex(defendedPad(b))==c.stage;
+}
 inline bool dispatchOpening(bot_t* b,Move& m){
     const auto& v=b->pEdict->v;
     const float t=b->f_think_time;
@@ -1848,13 +2062,13 @@ inline bool dispatchOpening(bot_t* b,Move& m){
     const int n=int(b-bots);
     auto& q=packs[n];
     if(q.guard.player || q.armed || m.held || breachRequests[n].player)return false;
-    if(b->nadePrimed || b->sentryThrow.gun || (b->detpack!=2 && b->detpack!=-1) ||
+    if(b->nadePrimed || b->sentryThrow.gun || (b->detpack!=2 && b->detpack!=-1 && !handoffGate(b)) ||
        (b->detpack==-1 && (q.declined>=2 || t<q.unreportedUntil)) ||
        (q.declined && t<q.next) || v.waterlevel>1 ||
        BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0 || BufferedJobIndex(b,JOB_BIN_GRENADE)>=0)
         return true;
     if(t<q.gateScan)return q.pendingGate;
-    q.gateScan=t+.42f;
+    q.gateScan=t+(b->current_team==1?.23f:.42f);
     const int start=openingStart(b);
     Pack pick{};pick.declined=q.declined;
     if(start<0){q.pendingGate=true;return true;}
@@ -1873,7 +2087,7 @@ inline void checkGateAssignment(bot_t* b,Move& m){
     const auto& q=packs[b-bots];
     // The manager may start one tick after cap defense was selected.
     // Replace only an unstarted long placement, never a set in progress.
-    if(m.mode==Free || (m.mode==Plant && !q.gate && !q.canal && q.longFuse &&
+    if(m.mode==Free || (m.mode==Plant && !q.gate && !q.canal && (q.longFuse || b->current_team==1) &&
        q.step<HoldPack && !q.guard.player && !m.held))dispatchOpening(b,m);
 }
 inline void planPack(bot_t* b,Move& m) {
@@ -1971,7 +2185,7 @@ inline bool packRun(bot_t* b,Move& m) {
                 return packDone(b,m,q);
             q.opening=gateTime::clock.opening;m.limit=q.opening;
         }
-        if((b->detpack!=2 && b->detpack!=-1) || (q.canal?!grateClosed():!q.gate && !packDrop(q)) ||
+        if((b->detpack!=2 && b->detpack!=-1 && !(q.gate && handoffGate(b))) || (q.canal?!grateClosed():!q.gate && !packDrop(q)) ||
            livePack(q.point,q.gate?86.f:384.f) || interruptedPack(b,q)){
             if(!q.canal || v.origin.z>=-1980)return packDone(b,m,q);
             q.step=LeavePack;m.limit=t+9;
@@ -1981,7 +2195,8 @@ inline bool packRun(bot_t* b,Move& m) {
         if(!q.canal && (q.point-standing(v)).Length()<(q.gate?gateLeg:360.f) &&
            packWalk(b,q,standing(v),q.point)){
             q.step=SettlePack;
-        }else if(q.gate && (q.gateEntry-standing(v)).Length()<75 &&
+        }else if(q.gate && ((q.gateEntry-standing(v)).Length()<75 ||
+                 (q.node==9 && gateTime::clock.map==gateTime::Dust && (q.gateEntry-standing(v)).Length()<151 && packWalk(b,q,standing(v),q.gateEntry))) &&
                  (q.gateEntry-standing(v)).Length()>10 && !packWalk(b,q,standing(v),q.point)){
             steer(b,q.gateEntry,std::min(130.f,(q.gateEntry-standing(v)).Length()*5.f));
             return true;
@@ -2088,9 +2303,9 @@ inline bool packRun(bot_t* b,Move& m) {
             q.point=standing(v);q.fuse=gateFuse;
             FakeClientCommand(b->pEdict,"+det5",nullptr,nullptr);
         }else{
-            q.fuse=q.canal?20:50;
-            if(q.declined%2)FakeClientCommand(b->pEdict,q.canal?"+det20":"+det50",nullptr,nullptr);
-            else FakeClientCommand(b->pEdict,"detstart",q.canal?"20":"50",nullptr);
+            q.fuse=q.canal?breachFuse:50;
+            if(q.declined%2)FakeClientCommand(b->pEdict,q.canal?"+det5":"+det50",nullptr,nullptr);
+            else FakeClientCommand(b->pEdict,"detstart",q.canal?"5":"50",nullptr);
         }
         q.placed=t;q.step=HoldPack;m.held=q.canal?3:4;m.limit=t+15.f;
         q.level=gateTime::level;
@@ -2132,7 +2347,19 @@ inline bool packRun(bot_t* b,Move& m) {
     if(q.gate && q.leg==0){
         auto p=standing(v);
         float distance=(p-q.gateEntry).Length();
-        if(distance<=32 && indexOK(q.node) && WaypointAvailable(q.node,b->current_team))
+        // An ally can be standing on the approach marker. Once close,
+        // keep the passing line through to the next supported route leg
+        // instead of reversing into that ally with the fuse burning.
+        int through=-1;
+        if(distance<=148 && indexOK(q.node) && indexOK(q.cover) &&
+           q.node!=q.cover && WaypointAvailable(q.node,b->current_team)){
+            int next=WaypointRouteFromTo(q.node,q.cover,b->current_team);
+            if(indexOK(next) && next!=q.node && normal(next) && WaypointAvailable(next,b->current_team) &&
+               (wp(next)-q.point).Length2D()>(p-q.point).Length2D()+24 &&
+               (wp(next)-p).Length2D()<=gateLeg+48 && packWalk(b,q,p,wp(next)))through=next;
+        }
+        if(indexOK(through))b->current_wp=through;
+        else if(distance<=32 && indexOK(q.node) && WaypointAvailable(q.node,b->current_team))
             b->current_wp=q.node;
         else if(distance>32 && packWalk(b,q,p,q.gateEntry)){
             if(!q.progress || (p-q.previous).Length()>20){q.progress=t+.55f;q.previous=p;}
@@ -2217,7 +2444,9 @@ inline bool escapeDue(bot_t* b){
             probe.point=r.point;
             auto* e=plantedPack(b,probe);
             if(e && (!r.occupied || e->v.owner==r.player)){
-                q=probe;q.placed=r.at;q.fuse=20;q.until=now+q.fuse;
+                q=probe;q.placed=r.at;q.fuse=breachFuse;
+                // A delayed sighting must not restart the countdown.
+                q.until=std::min(now,r.at+gateSetTime)+q.fuse;
                 q.live=e;q.liveSerial=e->serialnumber;
                 q.step=LeavePack;
                 watchFuse(b,q);
@@ -2268,7 +2497,9 @@ inline bool liveTarget(const bot_t* b,const edict_t* e){
     return hostileGun(b,e);
 }
 inline bool undercover(bot_t* b){
-    return b->disguise_state==DISGUISE_COMPLETE && UTIL_GetTeamColor(b->pEdict)==1-b->current_team;
+    // The enemy colour can arrive while the disguise job is off the
+    // active job stack. Waiting for that job again can waste the whole disguise.
+    return b->disguise_state!=DISGUISE_NONE && UTIL_GetTeamColor(b->pEdict)==1-b->current_team;
 }
 inline bool screened(Vector origin,Vector gun){
     return !clear(gun,origin) && !clear(gun,origin+Vector(0,0,28));
@@ -2286,12 +2517,6 @@ inline bool spyRun(bot_t* b,Move& m,Ambush& q){
     b->f_bunnyHopTime=now+.32f;b->f_current_wp_deadline=now+BOT_WP_DEADLINE;
     v.button&=~(IN_ATTACK|IN_ATTACK2|IN_JUMP);
     if(m.mode==SpyEscape){
-        if(spyFrags[b-bots].time>=0 && now-spyFrags[b-bots].time<.1f && b->f_injured_time+.15f<now){
-            // Avoid adding a backwards step to the release frame.
-            b->f_move_speed=b->f_side_speed=0;
-            v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
-            BotSetFacing(b,q.aim);return true;
-        }
         Vector d=q.escape-v.origin;d.z=0;
         if(d.Length2D()<20 || footing(b,d.Normalize(),32)<30)return finish(b,m);
         steer(b,q.escape,b->f_max_speed);return true;
@@ -2316,11 +2541,10 @@ inline bool spyRun(bot_t* b,Move& m,Ambush& q){
             }
             return true;
         }
-        b->f_move_speed=b->f_side_speed=0;
-        if(!grounded(b) || v.velocity.Length2D()>20)return true;
+        if(!grounded(b))return true;
         if(!screened(v.origin,q.point) && !undercover(b))return finish(b,m);
         Toss shot;
-        if(!lobAtGun(b,q.target,v.origin+v.view_ofs,q.point,176,shot)){
+        if(!lobAtGun(b,q.target,v.origin+v.view_ofs,q.point,176,shot,true)){
             q.tried=now;return finish(b,m);
         }
         BotSetFacing(b,shot.aim);
@@ -2331,20 +2555,24 @@ inline bool spyRun(bot_t* b,Move& m,Ambush& q){
         FakeClientCommand(b->pEdict,"+gren1","102",nullptr);
         return true;
     }
-    b->f_move_speed=b->f_side_speed=0;
-    v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
-    if(valid && ((v.origin+v.view_ofs-q.eye).Length()>3 || now>=q.release-.18f)){
-        Toss correction;
-        const Vector eye=v.origin+v.view_ofs;
-        if(lobAtGun(b,q.target,eye,q.point,176,correction)){
-            q.aim=correction.aim;q.release=q.prime+4.f-correction.release;q.eye=eye;
-        }
-    }
+    const Vector eye=v.origin+v.view_ofs;
+    Toss correction;
+    const bool safe=valid && lobAtGun(b,q.target,eye,q.point,176,correction,true) &&
+        now<=q.prime+4.f-correction.release+.16f;
+    if(safe){
+        q.aim=correction.aim;q.release=q.prime+4.f-correction.release;q.eye=eye;
+        moveSpyThrow(b,q.target,q.point,q.prime);
+    }else if(valid && now+.38f<q.release){
+        // Use the covered mark to recover a momentarily blocked lane.
+        if(firingWalk(b,standing(v),q.post))walkTo(b,q.post,true);
+        return true;
+    }else if(spareArc(b,q.point,176,correction))q.aim=correction.aim;
+    else return true; // the live fuse still has the hard deadline above
     BotSetFacing(b,q.aim);
-    if(valid && now<q.release && (screened(v.origin,q.point) || undercover(b)) &&
-       cleanLaunch(b,q.point,176) && (q.post-v.origin).Length()<34 && b->f_injured_time+.14f<now)return true;
-    if(valid && now>=q.release && linedUp(b,q.aim,.998f))expectFrag(b);
-    // Once primed, never wait out the fuse if cover or the target is lost.
+    if(!linedUp(b,q.aim,safe?.9998f:.985f))return true;
+    if(safe && now<q.release && (screened(v.origin,q.point) || undercover(b)) &&
+       b->f_injured_time+.14f<now)return true;
+    if(safe)expectFrag(b);
     release(b,m);
     q.tried=now;q.scan=now+.85f;m.mode=SpyEscape;m.limit=now+.8f;
     if((q.escape-v.origin).Length2D()<24){
@@ -2363,6 +2591,8 @@ inline bool spyRun(bot_t* b,Move& m,Ambush& q){
 }
 #include "vulpine_launch.h"
 #include "vulpine_handoff.h"
+#include "vulpine_spacing.h"
+#include "vulpine_teamplay.h"
 inline bool drive(bot_t* b) {
     if(!usesDamLayout()) return false;
     sampleFrag(b);
@@ -2380,6 +2610,7 @@ inline bool drive(bot_t* b) {
     if(stage<0 || (m.team!=0 && m.team!=1)) return false;
     checkGateAssignment(b,m);
     if(m.mode==Plant && packs[b-bots].gate)return packRun(b,m);
+    if(m.mode==Free && (chaseCorner(b)||openingFight(b)))return true;
     if(b->sentryThrow.gun)return b->bot_has_flag && runFlag(b,m);
     if(m.mode==SpyPickupJump)return spyRunway(b,m);
     if(m.mode==Free && spyRunway(b,m))return true;
@@ -2394,6 +2625,10 @@ inline bool drive(bot_t* b) {
        (requested(b) && !b->bot_has_flag && !gateClaim(b))))return false;
     if(m.mode==Free) {
         if(!b->bot_has_flag){m.routePicked=false;m.laneVia=m.laneExit=-1;m.tryLane=0;}
+        if(m.mode==Free && teamPlay(b,stage,stage+3)){m.assisting=true;return true;}
+        if(!b->bot_has_flag && !b->current_team && !requested(b) && !escapeDue(b) &&
+           relieveCap(b,bluePad()))return true;
+        if(objectivePlay(b))return true;
         followFlag(b);
         // The first volunteer can also be the only demolition bot.
         // Complete the canal breach before committing any launch shots.
@@ -2401,7 +2636,6 @@ inline bool drive(bot_t* b) {
            (boostTeam.ready<0 && !CountPipebombs(b)))))planPack(b,m);
         if(m.mode==Plant && boostTeam.demo==b)releasePair(boostTeam,now);
         if(m.mode==Free && intercept(b))return true;
-        if(m.mode==Free && teamPlay(b,stage,stage+3)){m.assisting=true;return true;}
         if(m.mode==Free && !(b->bot_has_flag && !m.team &&
            (wp(m.stage+3)-b->pEdict->v.origin).Length2D()<1450))branch(b,m);
         if(m.mode==Free && (b->bot_has_flag || !attackWindow(b,stage)))getConc(b,m);
@@ -2431,5 +2665,6 @@ inline bool drive(bot_t* b) {
 #include "vulpine_shore.h"
 #include "vulpine_reload.h"
 #include "vulpine_sentry_response.h"
+#include "vulpine_ammo_supply.h"
 } // namespace vulpine::ai
 #endif

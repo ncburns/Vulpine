@@ -14,6 +14,8 @@ struct PadWatch {
     float best=1e6f,progress=0;
     bool confirmed=false,replace=false;
     float alignedAt=-1;int choice=-1;
+    float leaveUntil=0,life=0;
+    Vector clearance{0,0,0};
 };
 inline PadWatch pads[32]{};
 inline int approachPad(int cap){
@@ -50,9 +52,22 @@ inline bool replacePad(const bot_t* b){
     return a.replace && a.eng==b->pEdict && b->f_think_time>=a.born &&
            a.cap>=0 && a.cap==defendedPad(b);
 }
+// A cap trap may briefly take a healthy gun owner away from the
+// nest. Repair or a gate assignment preempts that trip. Leave far
+// posts on guard duty on Dustbowl's later stages.
+inline bool validPad(int cap);
+inline bool capOwner(const bot_t* b){
+    if(!liveGun(b) || upgrading(b) || damaged(b) || gateDuty(b))return false;
+    const int cap=defendedPad(b);
+    if(!validPad(cap))return false;
+    return !latePad(b) || replacePad(b) ||
+           (b->sentry_edict->v.origin-waypoints[cap].origin).Length()<950.f;
+}
 inline bool guardGun(const bot_t* b){
     if(gateDuty(b))return true;
     if(!liveGun(b) || !latePad(b))return false;
+    if(!b->has_dispenser && capOwner(b) &&
+       (BufferedJobIndex(b,JOB_BUILD_DISPENSER)>=0 || savingForPad(b)))return false;
     return !replacePad(b) || upgrading(b) || damaged(b) ||
         waves[b-bots].quietAt>b->f_think_time;
 }
@@ -62,10 +77,7 @@ inline bool afterLoss(const bot_t* b){
     return h && h->lost && (h->gate || latePad(b));
 }
 inline bool canPad(const bot_t* b){
-    if(gateDuty(b))return false;
-    if(afterLoss(b))return true;
-    if(replacePad(b))return !liveGun(b) || (!upgrading(b) && !damaged(b));
-    return !latePad(b) && liveGun(b);
+    return capOwner(b);
 }
 inline bool onPadTask(const bot_t* b,const job_struct& j){
     return red(b) || (j.waypointTwo>=0 && j.waypointTwo==defendedPad(b) &&
@@ -101,11 +113,22 @@ inline Vector inboundLane(int cap) {
     }
     return fallback;
 }
+inline Vector padCenterB4(int cap){
+    const Vector centers[]={Vector(-1188,2416,0),Vector(1810,-832,0),Vector(0,1632,0)};
+    return centers[cap-3];
+}
+// The three B4 plates have parallel sides. Intake faces the short
+// bridge, while Turbines and Spillway face the stairs and ramp.
+// Identify the issued graph and the footprint, independent of step height.
+inline bool floodgatePlate(int cap){
+    if(cap<3 || cap>5 || !intakeGraph())return false;
+    return (waypoints[cap].origin-padCenterB4(cap)).Length2D()<=8;
+}
 // Dustbowl's last goal covers x=480..608 and y=704..832. Build on
 // the flat runway immediately south of that trigger. Keep carrier
 // timing and flag pickups referenced to the real goal, not the device.
 inline bool onApproach(int cap,Vector delta){
-    if(usesDamLayout() || delta.Length2D()<75 || delta.Length2D()>124)return false;
+    if(usesDamLayout() || floodgatePlate(cap) || delta.Length2D()<75 || delta.Length2D()>124)return false;
     int k=padIndex(cap);
     if(k==2)return std::fabs(delta.x)<=44 && delta.y<=-76 && delta.y>=-115;
     if(k>=0 || !validPad(cap))return false;
@@ -267,12 +290,68 @@ inline int padAccess(const bot_t* b,int cap,Vector at){
 }
 // Place the device near the actual pad center. Both the Engineer and the
 // projected build point have to be supported, including on raised pads.
+// Reserve a player-width way off the build stance before occupying the pad.
+// Stay outside the future dispenser (24) plus the player's half-width (16).
+inline bool padExit(const bot_t* b,Vector stand,Vector base,Vector& exit){
+    Vector back=stand-base;back.z=0;
+    if(back.Length2D()<55)return false;
+    back=back.Normalize();
+    Vector side(-back.y,back.x,0);
+    Vector toward=liveGun(b)?b->sentry_edict->v.origin-stand:back;
+    toward.z=0;
+    if(DotProduct(side,toward)<0)side=side*(-1);
+    for(float angle:{0.f,.7854f,-.7854f,1.5708f,-1.5708f}){
+        Vector dir=back*std::cos(angle)+side*std::sin(angle);
+        Vector dst,n;
+        if(!terrain(b,stand+dir*92,dst,n) || std::fabs(dst.z-stand.z)>17 ||
+           (dst-base).Length2D()<100)continue;
+        bool room=true;
+        for(int i=0;i<=6;++i){
+            Vector diff=stand+(dst-stand)*(float(i)/6)-base;
+            if(std::max(std::fabs(diff.x),std::fabs(diff.y))<42){room=false;break;}
+        }
+        if(!room)continue;
+        TraceResult tr{};Vector lift(0,0,4);
+        g_engfuncs.pfnTraceHull(stand+lift,dst+lift,0,1,b->pEdict,&tr);
+        if(tr.fAllSolid || tr.fStartSolid || tr.flFraction<1 || !safePickupLeg(b,stand,dst))continue;
+        exit=dst;return true;
+    }
+    return false;
+}
+inline bool padRoom(const bot_t* b,Vector stand,Vector base){
+    Vector exit;return b->current_team!=1 || padExit(b,stand,base,exit);
+}
 inline bool padSpot(const bot_t* b,job_struct& j,PadWatch& a,bool newRoute){
     int k=padIndex(a.cap);
     if(!validPad(a.cap))return false;
     Vector origin=deviceCenter(a.cap);origin.z=waypoints[a.cap].origin.z;
-    // Stance is on the rear lip. Face out across the objective so the
-    // 64-unit projection goes down the two sloped Dustbowl plates.
+    if(b->current_team==1 && floodgatePlate(a.cap)){
+        // The middle of the footing can be a few units off the goal node.
+        // Start 64 units behind it and keep all retries behind the target.
+        const Vector front(0,a.cap==3?1.f:-1.f,0);
+        const Vector center=padCenterB4(a.cap)+Vector(0,0,origin.z);
+        constexpr float shift[]={0,24,-24,12,-12,0};
+        for(int n=0;n<6;++n){
+            const int i=(a.attempt+n)%6;
+            const Vector base=center+Vector(shift[i],0,0)-front*(i>=3?8.f:0.f);
+            Vector foot,stand,norm;
+            if(!terrain(b,base,foot,norm) || norm.z<.97f || std::fabs(foot.z-origin.z)>10 ||
+               !terrain(b,base-front*64,stand,norm) || norm.z<.97f || std::fabs(stand.z-foot.z)>2 ||
+               !floorAt(b,stand) || !floorAt(b,foot) || !firingWalk(b,stand,foot) ||
+               !padRoom(b,stand,foot))continue;
+            if(!newRoute && ((stand-a.stand).Length2D()<12 ||
+               !firingWalk(b,standing(b->pEdict->v),stand)))continue;
+            TraceResult tr{};
+            g_engfuncs.pfnTraceHull(foot+Vector(0,0,3),foot+Vector(0,0,2),0,1,b->pEdict,&tr);
+            if(tr.fStartSolid || tr.fAllSolid || tr.flFraction<1)continue;
+            const int via=newRoute?padAccess(b,a.cap,stand):j.waypoint;
+            if(!indexOK(via))continue;
+            a.attempt+=n;a.stand=stand;a.best=1e6f;a.progress=0;
+            j.waypoint=via;j.waypointTwo=a.cap;j.origin=foot;
+            return true;
+        }
+        return false;
+    }
     const Vector stock[]={Vector(0,1,0),Vector(1,0,0),Vector(0,-1,0)};
     const Vector out=k<0?inboundLane(a.cap):usesDamLayout()?frontOfCap(k):stock[k];
     const Vector side(-out.y,out.x,0);
@@ -282,7 +361,7 @@ inline bool padSpot(const bot_t* b,job_struct& j,PadWatch& a,bool newRoute){
         // Shift across the lane first. A player blocking the near side
         // of the last cap must not block every fallback stance too.
         constexpr float lateral[]={0,33,-33,-17,17,0};
-        constexpr float depth[]={104,104,104,87,87,87};
+        constexpr float depth[]={104,104,104,102,102,102};
         for(int n=0;n<6;n++){
             int i=(a.attempt+n-(k<0?1:0))%6;
             Vector base=origin+out*depth[i]+side*lateral[i];
@@ -303,6 +382,7 @@ inline bool padSpot(const bot_t* b,job_struct& j,PadWatch& a,bool newRoute){
             TraceResult tr{};
             g_engfuncs.pfnTraceHull(foot+Vector(0,0,3),foot+Vector(0,0,2),0,1,b->pEdict,&tr);
             if(tr.fStartSolid || tr.fAllSolid || tr.flFraction<1)continue;
+            if(!padRoom(b,stand,foot))continue;
             int via=newRoute?padAccess(b,a.cap,stand):j.waypoint;
             if(!indexOK(via) || (!newRoute && ((stand-a.stand).Length2D()<12 ||
                 !firingWalk(b,standing(b->pEdict->v),stand))))continue;
@@ -311,6 +391,30 @@ inline bool padSpot(const bot_t* b,job_struct& j,PadWatch& a,bool newRoute){
             return true;
         }
         if(k==2)return false;
+    }
+    if(!usesDamLayout() && k>=0){
+        // Dustbowl 1 and 2 slope down the approach. A centered base sits above
+        // the build trace. Work from level ground on the low side, with
+        // the 64-unit projection still inside the 128-unit goal square.
+        constexpr float offsets[]={0,24,-24,12,-12,0};
+        for(int n=0;n<6;++n){
+            const int i=(a.attempt+n)%6;
+            const Vector base=origin+out*(i<3?48.f:54.f)+side*offsets[i];
+            Vector point,feet,norm;
+            if(!terrain(b,base,point,norm) || norm.z<.95f ||
+               !terrain(b,base+out*64,feet,norm) || norm.z<.98f ||
+               std::fabs(feet.z-point.z)>8 || !firingWalk(b,feet,point) ||
+               !padRoom(b,feet,point))continue;
+            TraceResult tr{};
+            g_engfuncs.pfnTraceHull(point+Vector(0,0,3),point+Vector(0,0,2),0,1,b->pEdict,&tr);
+            if(tr.fStartSolid || tr.fAllSolid || tr.flFraction<1)continue;
+            int via=newRoute?padAccess(b,a.cap,feet):j.waypoint;
+            if(!indexOK(via) || (!newRoute && !firingWalk(b,standing(b->pEdict->v),feet)))continue;
+            a.attempt+=n;a.stand=feet;a.best=1e6f;a.progress=0;
+            j.waypoint=via;j.waypointTwo=a.cap;j.origin=point;
+            return true;
+        }
+        return false;
     }
     if(VulpineAutomatic()){
         // Compute both ends of the build before committing to the walk.
@@ -332,6 +436,7 @@ inline bool padSpot(const bot_t* b,job_struct& j,PadWatch& a,bool newRoute){
                 TraceResult tr{};
                 g_engfuncs.pfnTraceHull(point+Vector(0,0,3),point+Vector(0,0,2),0,1,b->pEdict,&tr);
                 if(tr.fStartSolid || tr.fAllSolid || tr.flFraction<1)continue;
+                if(!padRoom(b,feet,point))continue;
                 const float gap=(feet-from).Length();
                 bool local=gap<378 && firingWalk(b,from,feet);
                 if(!newRoute && !local)continue;
@@ -361,7 +466,7 @@ inline bool padSpot(const bot_t* b,job_struct& j,PadWatch& a,bool newRoute){
         if(!terrain(b,target,floor,normal) || std::fabs(floor.z-origin.z)>14 ||
            !terrain(b,target+back*64,stand,normal) || std::fabs(stand.z-floor.z)>15 ||
            VulpineHazard(floor-Vector(0,0,36)) || VulpineHazard(stand-Vector(0,0,36)) ||
-           !firingWalk(b,stand,floor))continue;
+           !firingWalk(b,stand,floor) || !padRoom(b,stand,floor))continue;
         int via=newRoute?padAccess(b,a.cap,stand):j.waypoint;
         if(!indexOK(via) || (!newRoute && !firingWalk(b,standing(b->pEdict->v),stand)))continue;
         if(!newRoute && (stand-a.stand).Length2D()<12.f)continue;
@@ -424,7 +529,7 @@ inline bool serviceCrossing(bot_t* b,int access);
 // the chosen facing while turning, and check the actual projection
 // again after braking. A rejected build uses a different fixed site.
 inline bool catchFinalLane(const bot_t* b,const Vector& from,job_struct& j,PadWatch& a){
-    if(a.attempt || a.choice>=0 || usesDamLayout() || padIndex(a.cap)!=2 ||
+    if(a.choice>=0 || usesDamLayout() || padIndex(a.cap)!=2 || !onApproach(a.cap,j.origin-deviceCenter(a.cap)) ||
        !(b->pEdict->v.flags&FL_ONGROUND) || std::fabs(from.z-j.origin.z)>10 ||
        (from-a.stand).Length2D()<=14)return false;
     Vector toward=j.origin-from;toward.z=0;
@@ -436,7 +541,7 @@ inline bool catchFinalLane(const bot_t* b,const Vector& from,job_struct& j,PadWa
         Vector base=from+dir*64,foot,normal;
         const auto gap=base-center;
         if(dir.Length2D()<.99f || !onApproach(a.cap,gap) || std::fabs(gap.x)>39 ||
-           gap.y< -111 || gap.y> -80 || !terrain(b,base,foot,normal) || normal.z<.97f ||
+           gap.y< -111 || gap.y> -100 || !terrain(b,base,foot,normal) || normal.z<.97f ||
            std::fabs(foot.z-from.z)>6 || !floorAt(b,foot) || !floorAt(b,from) ||
            !firingWalk(b,from,foot))continue;
         TraceResult tr{};
@@ -494,7 +599,9 @@ inline int placePad(bot_t* b,job_struct& j){
                 return retry();
             }
             b->goto_wp=j.waypoint;b->branch_waypoint=-1;b->f_side_route_time=t+1.f;b->f_pause_time=0;
-            if(!BotNavigateWaypoints(b,false)){a.retry=t+.6f;return JOB_TERMINATED;}
+            if(!BotNavigateWaypoints(b,false)){
+                b->f_move_speed=b->f_side_speed=0;a.retry=t+.6f;return JOB_TERMINATED;
+            }
             return JOB_UNDERWAY;
         }
         a.alignedAt=t;
@@ -535,7 +642,7 @@ inline int placePad(bot_t* b,job_struct& j){
             b->f_side_speed=wish.x*std::sin(yaw)-wish.y*std::cos(yaw);
             return JOB_UNDERWAY;
         }
-        if(!(v.flags&FL_ONGROUND) || v.flags&FL_DUCKING || v.velocity.Length2D()>17 ||
+        if(!(v.flags&FL_ONGROUND) || v.flags&FL_DUCKING || v.velocity.Length2D()>(floodgatePlate(cap)?.5f:17.f) ||
            !linedUp(b,aim,apron?.995f:autoPad?.9965f:.9986f))return JOB_UNDERWAY;
         if(!floorAt(b,j.origin) || !floorAt(b,at) || !firingWalk(b,at,j.origin))return retry();
         Vector expected=j.origin;
@@ -544,7 +651,11 @@ inline int placePad(bot_t* b,job_struct& j){
             expected=from+ray.Normalize()*64;expected.z=j.origin.z;
             const Vector center=deviceCenter(cap);
             Vector foot,n;
-            if(((apron || (expected-center).Length2D()>39) && !onApproach(cap,expected-center)) || (expected-j.origin).Length2D()>((autoPad || apron)?13.f:8.f) ||
+            const bool lowSide=!usesDamLayout() && padIndex(cap)>=0 && !apron;
+            const Vector offset=expected-center;
+            const bool inside=lowSide ? (padIndex(cap)==1 ? (offset.x>=41 && offset.x<=60 && std::fabs(offset.y)<=34) : (std::fabs(offset.y)>=41 && std::fabs(offset.y)<=60 && std::fabs(offset.x)<=34)) :
+                ((!apron && offset.Length2D()<=39) || onApproach(cap,offset));
+            if(!inside || (expected-j.origin).Length2D()>((autoPad || apron)?13.f:8.f) ||
                !terrain(b,expected,foot,n) || n.z<.95f || std::fabs(foot.z-from.z)>15 ||
                !floorAt(b,foot) || !firingWalk(b,from,foot))return retry();
             expected=foot;
@@ -552,6 +663,8 @@ inline int placePad(bot_t* b,job_struct& j){
         TraceResult tr{};
         g_engfuncs.pfnTraceHull(expected+Vector(0,0,3),expected+Vector(0,0,2),0,1,b->pEdict,&tr);
         if(tr.fStartSolid||tr.fAllSolid||tr.flFraction<1)return retry();
+        if(b->current_team==1 && !padExit(b,from,expected,a.clearance))return retry();
+        a.life=b->last_spawn_time;
         if(apron){a.stand=from;j.origin=expected;}
         a.stock=metal(b);a.sent=t;a.repeated=false;
         j.phase=1;j.phase_timer=t+1.16f;
@@ -580,7 +693,7 @@ inline int placePad(bot_t* b,job_struct& j){
         if(e!=a.unit || e->serialnumber!=a.serial)return retry();
         if(t>=a.sent+2.1f && e->v.health>0){
             b->has_dispenser=true;b->dispenser_edict=e;b->f_dispenserDetTime=0;
-            a.confirmed=true;a.replace=false;a.choice=-1;
+            a.confirmed=true;a.replace=false;a.choice=-1;a.leaveUntil=t+1.35f;
             a.next=0;a.attempt=0;return JOB_TERMINATED;
         }
     }

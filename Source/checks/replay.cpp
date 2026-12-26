@@ -51,7 +51,7 @@ static edict_t *teleEnt=nullptr,*series=nullptr;
 static int seriesN=0,spyScene=0;
 static bool overhead=false;
 static Vector look,forwardDir;
-static edict_t people[5]{},flag{};
+static edict_t people[32]{},flag{};
 static job_struct offer{};
 static bool canWalk=true;
 static int navCalls=0,blocks=0;
@@ -115,14 +115,14 @@ int loadEdges(){
     }
     return jumpTargets;
 }
-static void authoredRooms(){
+static void authoredRooms(bool requireMarks=true){
     const int n=get<int>();
     assert(n>=124 && n<=(128<<20));
     std::vector<unsigned char> raw(n);
     in.read(reinterpret_cast<char*>(raw.data()),n);
     assert(in);
     vulpine::readRelay(raw.data(),raw.size(),&generated.rooms);
-    assert(!generated.rooms.marked.empty());
+    if(requireMarks)assert(!generated.rooms.marked.empty());
 }
 void load(const char* path){
     in.open(path,std::ios::binary);
@@ -285,3 +285,4 @@ bool VectorsNearerThan(const Vector& a,const Vector& b,double d){return (a-b).Le
 // As in util.cpp, for linking the stock assessor fallback.
 bool IsAlive(const edict_t* pEdict) { return pEdict->v.deadflag == DEAD_NO && pEdict->v.health > 0 && !(pEdict->v.flags & FL_NOTARGET) && pEdict->v.movetype != MOVETYPE_NOCLIP; }
 bool WaypointVisibleFromTo(int i,int j){return vulpine::ai::indexOK(i) && vulpine::ai::indexOK(j) && vulpine::ai::clear(vulpine::ai::wp(i),vulpine::ai::wp(j));}
+Vector GetGunPosition(const edict_t* e){return e->v.origin+e->v.view_ofs;}

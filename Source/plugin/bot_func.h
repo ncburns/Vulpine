@@ -82,6 +82,7 @@ void BotSoundSense(edict_t* pEdict, const char* pszSample, float fVolume);
 int FriendlyClassTotal(const edict_t* pEdict, int specifiedClass, bool ignoreSelf);
 
 void UpdateFlagCarrierList();
+void VulpineSampleLaunchInput();
 
 bool PlayerHasFlag(const edict_t* Player);
 

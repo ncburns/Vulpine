@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-24.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A crouched defensive round is calibrated
@@ -42,15 +43,15 @@ struct PipeRange {
     const edict_t* tracked=nullptr;
     int serial=0;
     float peak=0,pitch=0,reach=0,atPitch=0,perDegree=11.f,drift=0;
-    bool precise=false,slope=false,measured=false,flagAim=false;
+    bool precise=false,slope=false,measured=false,flagAim=false,surveyed=false;
     float opener=openingRoll;
     float requested(float distance)const{
         // Steep first round. Tune subsequent shots using the observed
         // flat-ground reach, including bounce, roll and muzzle offset.
         // Stand farther from a dropped flag without flattening the first
         // shot to compensate for the extra distance. Calibrate on the centre.
-        const float nominal=slope?86.f:(flagAim?81.f:77.f);
-        const float standard=flagAim?firstFlagRange+opener:226.f;
+        const float nominal=slope?(surveyed?88.4f:86.f):(flagAim?81.f:surveyed?88.f:77.f);
+        const float standard=flagAim?firstFlagRange+opener:surveyed?(slope?350.f:313.f):226.f;
         const float angle=measured?atPitch+(reach-distance)/perDegree:
              nominal+(standard-distance)/(slope?32.f:(flagAim?18.f:11.f));
         return std::clamp(angle,slope?59.f:48.f,88.4f);

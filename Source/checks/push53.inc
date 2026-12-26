@@ -30,11 +30,15 @@
     flag=edict_t{};flag.v.impulse=stage+300;flag.v.origin=wp(stage+3)-Vector(0,0,24);
     b.jobType[0]=JOB_PICKUP_FLAG;auto& j=b.job[0];j.object=&flag;j.origin=flag.v.origin;j.waypoint=stage+3;
     j.f_bufferedTime=b.f_think_time;
+    flag.v.solid=SOLID_TRIGGER;
+    check(assess_JobPickUpFlag(&b,j)==PRIORITY_NONE,"unassigned Spy leaves retrieval to the runner");
+    observeStand(&flag,stage,b.f_think_time);
+    check(recoveryOwner(&b),"visible Spy assigned to loose flag");
     check(spyPickup(&b,j) && spyFinish(&b) && assess_JobPickUpFlag(&b,j)>=780,"Spy prefers quick capture");
     b.disguise_state=DISGUISE_COMPLETE;
     v.button=IN_ATTACK|IN_ATTACK2;guardSpyInput(&b);
     check(!(v.button&(IN_ATTACK|IN_ATTACK2)),"quiet approach");
-    flag.v.owner=&other;check(!spyPickup(&b,j),"already taken");
+    flag.v.owner=&other;duty=FlagDuty{};check(!spyPickup(&b,j),"already taken");
     b.bot_has_flag=true;check(spyFinish(&b) && holdSpyFire(&b),"Spy carrier cap finish");
     b.bot_has_flag=false;b.jobType[0]=JOB_NONE;
     other.v.origin=v.origin+Vector(120,0,28);other.v.team=2;other.v.health=95;

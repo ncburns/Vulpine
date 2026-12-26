@@ -87,6 +87,7 @@ char waypoint_author[256];
 // declare the array of head pointers to the path structures...
 // basically an array of linked lists
 PATH* paths[MAX_WAYPOINTS];
+#include "vulpine_intake.h"
 
 // time that this waypoint was displayed (while editing)
 float wp_display_time[MAX_WAYPOINTS];
@@ -739,7 +740,10 @@ int WaypointFindRandomGoal(const int source_WP, const int team, const WPT_INT32 
 		if (waypoints[index].flags & W_FL_DELETED || waypoints[index].flags & W_FL_AIMING)
 			continue;
 
-		// need to skip wpt if not available to the bots team
+		if (flags==W_FL_TFC_SENTRY && team==1 && VulpineAutomatic() && !VulpineInbound(index))
+            continue;
+
+        // need to skip wpt if not available to the bots team
 		// also - make sure a route exists to this waypoint
 		if (!WaypointAvailable(index, team) || WaypointRouteFromTo(source_WP, index, team) == -1)
 			continue;
@@ -3230,7 +3234,37 @@ static void WaypointRouteInit() {
 					}
 				}
 
-				// run Floyd's Algorithm to generate the from_to matrix...
+				// Restore the two walkable Intake routes only in Blue's live
+                // routing table. Leave the saved graph and Red jobs intact.
+                if(matrix==0 && vulpine::ai::intakeLanes()){
+                    auto link=[&](unsigned from,unsigned to){
+                        pShortestPath[from*route_num_waypoints+to]=static_cast<unsigned>(
+                            (waypoints[to].origin-waypoints[from].origin).Length());
+                    };
+                    // Cutting directly from 114 to 97 clips the corner.
+                    link(114,115);
+                    // On Spillway, the two routes meet on the same apron
+                    // 23 units apart. The authored graph linked them only
+                    // through the raised flag cage. Leave pickup access intact.
+                    if((waypoints[445].origin-Vector(2832,-1248,-1624)).Length()<2 &&
+                       (waypoints[407].origin-Vector(2816,-1264,-1624)).Length()<2 &&
+                       waypoints[445].script_flags==waypoints[407].script_flags){
+                        link(445,407);link(407,445);
+                        if((waypoints[406].origin-Vector(2528,-1264,-1624)).Length()<2 &&
+                           (waypoints[441].origin-Vector(2432,-1280,-1624)).Length()<2 &&
+                           waypoints[406].script_flags==waypoints[441].script_flags){
+                            link(406,441);link(441,406);
+                        }
+                    }
+                    // Cross the flat apron in front of the forklift ramp.
+                    link(60,175);
+                    pShortestPath[60*route_num_waypoints+72]=WAYPOINT_UNREACHABLE;
+                    // Keep the rear access from 62. Removing both approaches
+                    // isolates the supply bag at 9 even when it is the goal.
+                    // The approach from Blue at 60 still stays on the flat.
+                }
+
+                // run Floyd's Algorithm to generate the from_to matrix...
 				WaypointFloyds(pShortestPath, pFromTo);
 
 				for (unsigned int a = 0; a < route_num_waypoints; a++) {

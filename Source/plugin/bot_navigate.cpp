@@ -235,7 +235,7 @@ float BotChangePitch(edict_t* pEdict, float speed) {
 	// turn from the current v_angle pitch to the idealpitch by selecting
 	// the quickest way to turn to face that direction
 	// find the difference in the current and ideal angle
-	const float diff = fabsf(current - ideal);
+	const float diff = vulpine::ai::turnDistance(current,ideal);
 
 	// check if the bot is already facing the idealpitch direction...
 	if (diff <= 0.01f)
@@ -311,7 +311,7 @@ float BotChangeYaw(edict_t* pEdict, float speed) {
 	// turn from the current v_angle yaw to the ideal_yaw by selecting
 	// the quickest way to turn to face that direction
 	// find the difference in the current and ideal angle
-	const float diff = fabsf(current - ideal);
+	const float diff = vulpine::ai::turnDistance(current,ideal);
 
 	// check if the bot is already facing the ideal_yaw direction...
 	if (diff <= 0.01f)
@@ -677,8 +677,10 @@ bool BotNavigateWaypoints(bot_t* pBot, bool navByStrafe) {
 			}
 
 			// slow down if the next waypoint is a walk waypoint...
-		 if (waypoints[pBot->current_wp].flags & W_FL_WALK)
-				pBot->f_move_speed = pBot->f_max_speed / 3;
+		 if ((waypoints[pBot->current_wp].flags & W_FL_WALK) &&
+                !(pBot->pEdict->v.playerclass==TFC_CLASS_ENGINEER && current_wp_distance>46 &&
+                  (waypoints[pBot->current_wp].flags & (W_FL_TFC_SENTRY|W_FL_AMMO))))
+                pBot->f_move_speed = pBot->f_max_speed / 3;
 
 			// slow down when approaching a sharp corner to prevent overshooting - [APG]RoboCop[CL]
 			if (pBot->current_wp != pBot->goto_wp && pBot->goto_wp != -1
@@ -2178,6 +2180,8 @@ int BotFindThreatAvoidPoint(bot_t* const pBot, const int min_dist, const edict_t
 // This function returns the waypoint of a randomly selected flag waypoint
 // or -1 on failure.
 int BotFindFlagWaypoint(const bot_t* pBot) {
+    if(!pBot->current_team && vulpine::ai::blueObjective(pBot))
+        return vulpine::ai::suppressReturn(pBot)?-1:vulpine::ai::blueStand();
 	int flagWP = -1;
 
 	if (WaypointTypeExists(W_FL_TFC_FLAG, pBot->current_team))
@@ -2192,14 +2196,14 @@ int BotFindFlagWaypoint(const bot_t* pBot) {
 // This function finds a waypoint near a random enemy defender waypoint.
 // Returns the waypoint found on success, -1 on failure.
 int BotTargetDefenderWaypoint(const bot_t* pBot) {
-	// perform basic sanity checks
+	// Waypoint zero can be a real flag stand.
 	if (pBot->current_wp < 0 || pBot->current_wp >= num_waypoints)
-		return 0;
+		return -1;
 
 	// pick an enemy team to harrass
 	const int target_team = PickRandomEnemyTeam(pBot->current_team);
 	if (target_team == -1)
-		return 0;
+		return -1;
 
 	// pick a random waypoint to start searching from
 	int index = static_cast<int>(random_long(0, num_waypoints - 1));
@@ -2236,6 +2240,7 @@ int BotTargetDefenderWaypoint(const bot_t* pBot) {
 		const int goalWP = WaypointFindRandomGoal_R(waypoints[index].origin, true, 500.0f, -1, 0);
 
 		if (goalWP != -1) {
+            if(!pBot->current_team && vulpine::ai::blueObjective(pBot) && goalWP==vulpine::ai::blueStand())continue;
 			//	char msg[80]; //DebugMessageOfDoom!
 			//	std::sprintf(msg, "targetting defender waypoints, currentWP %d, newWP %d",
 			//		pBot->current_wp, goalWP);
@@ -2391,46 +2396,12 @@ bool BotFindTeleportShortCut(bot_t* pBot) {
 	if (bot_can_use_teleporter == false || pBot->bot_has_flag || BufferContainsJobType(pBot, JOB_USE_TELEPORT))
 		return false;
 
-	// the teleporter found has got to cut the route distance to less than this amount
-	int shortestRoute = WaypointDistanceFromTo(pBot->current_wp, pBot->goto_wp, pBot->current_team) - 1200;
-
-	// is the route too short anyway to bother with teleports?
-	if (shortestRoute < 300)
-		return false;
-
-	int shortestIndex = -1;
-
-	// search the bots memory of Teleporter pairs for a short cut
-	for (int i = 0; i < MAX_BOT_TELEPORTER_MEMORY; i++) {
-		// is this a pair of teleporters the bot has used before?
-		// we assume the exit still exists, if it doesn't the bot can learn
-		// about that when it tries to teleport
-		if (pBot->telePair[i].entranceWP > -1 && pBot->telePair[i].entranceWP < num_waypoints && pBot->telePair[i].exitWP > -1 && pBot->telePair[i].exitWP < num_waypoints && pBot->telePair[i].entrance != nullptr) {
-			// distance via this known teleporter pair
-			const int totalDistance = WaypointDistanceFromTo(pBot->current_wp, pBot->telePair[i].entranceWP, pBot->current_team) + WaypointDistanceFromTo(pBot->telePair[i].exitWP, pBot->goto_wp, pBot->current_team);
-
-			// shortest route yet?
-			if (totalDistance > -1 && totalDistance < shortestRoute) {
-				shortestRoute = totalDistance;
-				shortestIndex = i;
-			}
-		}
-	}
-
-	// found a teleporter to use that saves travel time?
-	if (shortestIndex != -1) {
-		job_struct* newJob = InitialiseNewJob(pBot, JOB_USE_TELEPORT);
-		if (newJob != nullptr) {
-			newJob->object = pBot->telePair[shortestIndex].entrance;
-			newJob->waypoint = pBot->telePair[shortestIndex].entranceWP;
-			SubmitNewJob(pBot, JOB_USE_TELEPORT, newJob);
-			//	UTIL_BotLogPrintf("%s, got tele shortcut via %d\n", pBot->name, newJob->waypoint);
-		}
-
-		return true;
-	}
-
-	return false;
+    auto found=vulpine::ai::chooseEntrance(pBot,pBot->goto_wp,false);
+    if(!found.pad)return false;
+    auto* ticket=InitialiseNewJob(pBot,JOB_USE_TELEPORT);
+    if(!ticket)return false;
+    vulpine::ai::rememberChoice(*ticket,found);
+    return SubmitNewJob(pBot,JOB_USE_TELEPORT,ticket);
 }
 
 // BotCheckForRocketJump - Here, we look through the list of RJ/CJ waypoints

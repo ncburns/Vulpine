@@ -57,13 +57,13 @@ inline bool seekAngle(bot_t* b){
     p.scan=now+.38f;
     const GunReport* pick=nullptr;float best=1e9f;
     for(auto& r:contacts[team]){
-        if(!r.current(b) || now-r.seen>7 || !challengeGun(b,r.gun,r.point))continue;
+        if(!r.current(b) || (!r.entrenched() && now-r.seen>7) || !challengeGun(b,r.gun,r.point))continue;
         Vector line=r.point-v.origin;
         const float range=line.Length2D();
         if(range<165 || range>1550 || std::fabs(line.z)>420)continue;
         line.z=0;
         if(v.velocity.Length2D()>120 && DotProduct(line.Normalize(),v.velocity)<-.28f*v.velocity.Length2D())continue;
-        const float score=range-65*r.contacts;
+        const float score=range-65*r.contacts-(r.lethal?1500.f:0.f);
         if(score<best){best=score;pick=&r;}
     }
     if(!pick)return false;

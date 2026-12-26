@@ -150,7 +150,8 @@ int assess_JobPickUpItem(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_PICKUP_FLAG job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobPickUpFlag(const bot_t* pBot, const job_struct& r_job) {
-    if(vulpine::ai::leaveHomeFlag(pBot,r_job.object))return PRIORITY_NONE;
+    if(!vulpine::ai::flagJobCurrent(pBot,r_job,JOB_PICKUP_FLAG) ||
+       vulpine::ai::leaveHomeFlag(pBot,r_job.object))return PRIORITY_NONE;
     if(vulpine::profiles::active(pBot) && vulpine::profiles::handoffs() && r_job.object &&
        (r_job.object->free || (r_job.object->v.effects&EF_NODRAW) ||
         (vulpine::profiles::waiting.dropped() && vulpine::profiles::waiting.e!=r_job.object)))return PRIORITY_NONE;
@@ -174,7 +175,8 @@ int assess_JobPickUpFlag(const bot_t* pBot, const job_struct& r_job) {
 	if (!VectorsNearerThan(r_job.object->v.origin, r_job.origin, 200.0))
 		return PRIORITY_NONE;
 
-	if(vulpine::ai::spyPickup(pBot,r_job))return 785;
+	if(!pBot->current_team && vulpine::ai::blueObjective(pBot) && vulpine::ai::recoveryOwner(pBot))return 788;
+    if(vulpine::ai::spyPickup(pBot,r_job))return 785;
 	return jl[JOB_PICKUP_FLAG].basePriority;
 }
 
@@ -207,6 +209,8 @@ int assess_JobPushButton(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_USE_TELEPORT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobUseTeleport(const bot_t* pBot, const job_struct& r_job) {
+    if(!vulpine::ai::friendlyEntrance(pBot,r_job.object) || r_job.object->serialnumber!=r_job.padSerial ||
+       !vulpine::ai::indexOK(r_job.waypoint))return PRIORITY_NONE;
 	// recommend the job be removed if it is invalid
 	// spies should never use teleporters - the glow reveals their team colours for 10-15 seconds - [APG]RoboCop[CL]
 	if (pBot->bot_has_flag || PlayerIsInfected(pBot->pEdict) || r_job.f_bufferedTime < pBot->f_killed_time || FNullEnt(r_job.object) || !IsAlive(r_job.object) // cursed undead zombie-limbo teleports
@@ -244,7 +248,7 @@ int assess_JobUseTeleport(const bot_t* pBot, const job_struct& r_job) {
 		}
 
 		// does the most important job in the buffer not go where the teleport job goes?
-		if (bestIndex != -1 && WaypointDistanceFromTo(teleportGoal, pBot->job[bestIndex].waypoint, pBot->current_team) > 500) {
+		if (bestIndex != -1 && vulpine::ai::indexOK(pBot->job[bestIndex].waypoint) && WaypointDistanceFromTo(teleportGoal, pBot->job[bestIndex].waypoint, pBot->current_team) > 500) {
 			return PRIORITY_NONE; // this teleport job is no longer relevant enough
 		}
 	}
@@ -255,6 +259,9 @@ int assess_JobUseTeleport(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_MAINTAIN_OBJECT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobMaintainObject(const bot_t* pBot, const job_struct& r_job) {
+    // A pending job from a previous gun must never become a repair trip
+    // to another player's building after a new sentry is assigned.
+    if(pBot->has_sentry && r_job.object!=pBot->sentry_edict)return PRIORITY_NONE;
     if(vulpine::ai::engineer(pBot) && r_job.object==pBot->sentry_edict)
         return vulpine::ai::servicePriority(pBot,r_job);
 	// recommend the job be removed if it is invalid
@@ -295,6 +302,7 @@ int assess_JobBuildSentry(const bot_t* pBot, const job_struct& r_job) {
     if(vulpine::profiles::active(pBot)){
         if(pBot->bot_has_flag || !vulpine::profiles::usable(r_job.waypoint,pBot->current_team))return PRIORITY_NONE;
         if(r_job.phase>0)return PRIORITY_MAXIMUM;
+        if(vulpine::ai::retiredWorkshop(pBot,r_job.waypoint))return PRIORITY_NONE;
         if(const auto* post=vulpine::ai::stagePost(pBot,r_job.waypoint))
             return !post->spent && vulpine::ai::buildReachable(pBot,r_job.waypoint)?798:PRIORITY_NONE;
         if(VulpineAutomatic() && (!VulpinePost(r_job.waypoint,pBot->current_team) || !(waypoints[r_job.waypoint].flags&W_FL_TFC_SENTRY)))return PRIORITY_NONE;
@@ -727,7 +735,8 @@ int assess_JobDefendFlag(const bot_t *pBot, const job_struct &r_job) {
 // assessment function for the priority of a JOB_GET_FLAG job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobGetFlag(const bot_t* pBot, const job_struct& r_job) {
-    if(vulpine::ai::support(pBot))return PRIORITY_NONE;
+    if(vulpine::ai::support(pBot) || !vulpine::ai::flagJobCurrent(pBot,r_job,JOB_GET_FLAG))return PRIORITY_NONE;
+    if(vulpine::ai::indexOK(r_job.waypoint) && vulpine::ai::spyYields(pBot,waypoints[r_job.waypoint].origin))return PRIORITY_NONE;
     if(vulpine::profiles::active(pBot) && vulpine::profiles::handoffs()){
         const int t=pBot->current_team;
         if(vulpine::profiles::map.home[t]!=r_job.waypoint || (vulpine::profiles::map.attacker>=0 && vulpine::profiles::map.attacker!=t) ||
@@ -988,6 +997,7 @@ int assess_JobAttackBreakable(const bot_t* pBot, const job_struct& r_job) {
 // assessment function for the priority of a JOB_ATTACK_TELEPORT job.
 // r_job can be a job you wish to add to the buffer or an existing job.
 int assess_JobAttackTeleport(const bot_t* pBot, const job_struct& r_job) {
+    if(!vulpine::ai::hostilePad(pBot,r_job.object))return PRIORITY_NONE;
 	// recommend the job be removed if it is invalid
 	if (pBot->enemy.ptr != nullptr || pBot->ammoStatus < AMMO_UNNEEDED || pBot->bot_has_flag || FNullEnt(r_job.object) || !IsAlive(r_job.object) // the dead somehow live on...
 		|| r_job.object->v.flags & FL_KILLME || pBot->pEdict->v.playerclass == TFC_CLASS_CIVILIAN || pBot->pEdict->v.playerclass == TFC_CLASS_SNIPER || r_job.f_bufferedTime < pBot->f_killed_time)

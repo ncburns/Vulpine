@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-24.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Shared by the waypoint job and the live handheld jump planner.
 // f_max_speed is the server command
@@ -23,8 +24,11 @@ inline float concTime(const Vector& delta){
     float gravity=g_engfuncs.pfnCVarGetFloat?CVAR_GET_FLOAT("sv_gravity"):800.f;
     if(gravity<=0)gravity=800.f;
     float grade=delta.z/std::max(120.f,delta.Length2D());
-    float lead=.355f*std::sqrt(800.f/std::clamp(gravity,300.f,1400.f));
-    return 4.f-std::clamp(lead-std::clamp(grade*.25f,-.025f,.064f),.28f,.42f);
+    float lead=.350f*std::sqrt(800.f/std::clamp(gravity,300.f,1400.f));
+    // A steep nearby rise needs the later, higher arc. A long,
+    // low approach can afford more lead. Retain a margin for the tick.
+    float correction=std::clamp(grade*.25f,-.025f,.068f);
+    return 4.f-std::clamp(lead-correction,.28f,.42f);
 }
 inline bool forwardConc(const bot_t* b,Vector delta){
     delta.z=0;

@@ -33,7 +33,7 @@ static void objectiveTests(){
             b.pEdict->v.armorvalue=95;planJump(&b,m);
             check(m.mode==Free,"skip low armor rollout");
         }
-        int from=std::array<int,3>{114,245,514}[stage];
+        int from=std::array<int,3>{130,246,479}[stage];
         start(TFC_CLASS_SOLDIER,from,0);
         b.bot_has_flag=true;
         b.pEdict->v.origin.x+=5;
@@ -465,11 +465,11 @@ static void timingTests(){
     check(packRun(&b,m)&&command.empty(),"bottom contact required");
     v.flags=FL_ONGROUND;
     packRun(&b,m);b.f_think_time+=.16f;
-    check(packRun(&b,m)&&command=="detstart" && cmdArg=="20","underwater breach uses twenty seconds");
+    check(packRun(&b,m)&&command=="detstart" && cmdArg=="5","underwater breach uses five seconds");
     b.detpack=0;b.f_think_time+=2.4f;command.clear();
     check(packRun(&b,m)&&command.empty()&&q.step==HoldPack,"do not interrupt placement");
     b.f_think_time+=1.1f;
-    check(packRun(&b,m)&&command=="detstop"&&q.step==LeavePack && q.until==q.placed+23.f,"head to ladder and track the full breach fuse");
+    check(packRun(&b,m)&&command=="detstop"&&q.step==LeavePack && q.until==q.placed+8.f,"head to ladder and track the full breach fuse");
     const Vector landings[]={{-412,-223,-2120},{-412,-223,-1939},{-412,-48,-1944},{-412,107,-1944},
         {-632,107,-1944},{-640,296,-1944},{-688,368,-1944}};
     int idx=0;

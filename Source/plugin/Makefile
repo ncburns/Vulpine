@@ -1,4 +1,4 @@
-# Vulpine 1.0.1 | GNU Make
+# Vulpine 1.0.2 | GNU Make
 # GoldSrc uses a 32-bit plugin even on a 64-bit Linux host.
 # Keep the Windows cross-build and its resources in the original build file.
 ifneq (,$(filter win32 Windows_NT,$(OSTYPE) $(OS)))

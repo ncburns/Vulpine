@@ -22,7 +22,7 @@ inline bool ambushLane(bot_t* b,Move& m,Ambush& q,Vector previous,bool retry){
         }
         if(cost>=best)return;
         Toss shot;
-        if(!lobAtGun(b,q.target,pos+Vector(0,0,28),q.point,176,shot))return;
+        if(!lobAtGun(b,q.target,pos+Vector(0,0,28),q.point,176,shot,true))return;
         q.post=pos;q.via=via;best=cost;
     };
     consider(standing(v),-1,0);
@@ -86,6 +86,8 @@ inline bool planAmbush(bot_t* b,Move& m,Ambush& q){
        BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0)return false;
     q.scan=t+.24f;
     struct Choice {edict_t* gun;Vector at;float cost;};
+    auto* follow=repeatGun(b);
+    const auto* priority=capGun(b,bluePad());
     Choice targets[4];int count=0;
     edict_t* e=nullptr;
     while((e=FIND_ENTITY_BY_CLASSNAME(e,"building_sentrygun"))&&!FNullEnt(e)){
@@ -97,7 +99,7 @@ inline bool planAmbush(bot_t* b,Move& m,Ambush& q){
         if(!seen)point=intel->point;
         float d=(point-v.origin).Length();
         if(d>4200 || !cleanLaunch(b,point,176))continue;
-        float cost=d+(seen?0:165)-(intel?intel->contacts*78.f:0.f);
+        float cost=d-(e==follow?8500.f:0.f)+(seen?0:165)-(intel?intel->contacts*78.f:0.f)-(priority && priority==intel?1800.f:0.f);
         if(count==4 && targets[3].cost<=cost)continue;
         int k=std::min(count,3);
         while(k && targets[k-1].cost>cost){targets[k]=targets[k-1];--k;}

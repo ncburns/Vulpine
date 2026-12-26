@@ -63,10 +63,22 @@ inline bool queueDevice(bot_t* b,bool allowTele){
     if(field){
         if((immediateThreat(b) && b->enemy.f_lastSeen+.75f>t) || b->f_injured_time+.6f>t ||
            BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0)return false;
-    }else if((b->enemy.ptr && (!VulpineAutomatic() || immediateThreat(b))) ||
-             BufferedJobIndex(b,JOB_GET_AMMO)>=0)return false;
+    }else if((immediateThreat(b) && b->enemy.f_lastSeen+.75f>t) ||
+             (needsSupplies(b) && BufferedJobIndex(b,JOB_GET_AMMO)>=0))return false;
     if(gun && w.gun==b->sentry_edict && (w.quietAt>t || (!field && !VulpineAutomatic() && w.backUntil>t)))return false;
-    if(upgrading(b) || guardGun(b))return false;
+    if(upgrading(b) || damaged(b))return false;
+    // Allow a local depot even during gate duty. Distant errands wait
+    // until the opening gun has fallen. Repair always preempts setup.
+    if(gun && !b->has_dispenser && vulpine::profiles::active(b)){
+        const int id=nextDepot(b);
+        if(indexOK(id)){
+            if(auto* j=InitialiseNewJob(b,JOB_BUILD_DISPENSER)){
+                j->waypoint=id;j->waypointTwo=-1;
+                if(SubmitNewJob(b,JOB_BUILD_DISPENSER,j))return true;
+            }
+        }
+    }
+    if(guardGun(b))return false;
     const bool entry=livePad(b->tpEntrance),exit=livePad(b->tpExit);
     if(allowTele && (!exit || !entry) && metal(b)>=125 && (!usesDamLayout() || !pairClaimed(b))){
         int i=entry?b->tpEntranceWP:authored(b,W_FL_TFC_TELEPORTER_ENTRANCE,exit?b->tpExitWP:-1);
@@ -92,10 +104,13 @@ inline int devicePriority(const bot_t* b,const job_struct& j,bool tele){
     if(!b->pEdict || b->pEdict->v.playerclass!=TFC_CLASS_ENGINEER ||
        j.f_bufferedTime<=b->f_killed_time || !vulpine::profiles::usable(j.waypoint,b->current_team))return INT_MIN;
     if(j.phase>0)return INT_MAX;
+    if(tele && (waypoints[j.waypoint].flags&W_FL_TFC_TELEPORTER_EXIT) &&
+       pressuredExit(b,j.waypoint))return INT_MIN;
     if(!liveGun(b) && !(tele && !b->has_sentry && attackLink(b)))return INT_MIN;
-    if(upgrading(b) || guardGun(b) || b->bot_has_flag || (!tele && b->has_dispenser) || metal(b)<(tele?125:100) ||
+    if(upgrading(b) || (guardGun(b) && (tele || !vulpine::profiles::active(b))) || b->bot_has_flag || (!tele && b->has_dispenser) || metal(b)<(tele?125:100) ||
        !buildReachable(b,j.waypoint) || b->f_think_time>j.f_bufferedTime+48.f)return INT_MIN;
     if(urgentRepair(b))return 212;
+    if(!tele && vulpine::profiles::active(b))return 788;
     if(fieldBuilder(b))return tele?785:782;
     return tele?701:696;
 }
@@ -182,7 +197,7 @@ inline int placeDevice(bot_t* b,job_struct& j,bool tele){
         b->dispenser_edict=device;b->has_dispenser=true;b->f_dispenserDetTime=0;
     }else{
         // Preserve the stock FoXBot teleporter bookkeeping.
-        if(exit){b->tpExit=device;b->tpExitWP=id;}
+        if(exit){b->tpExit=device;b->tpExitWP=id;trackExit(b,id);}
         else {b->tpEntrance=device;b->tpEntranceWP=id;}
         device->v.euser1=b->pEdict;
         device->v.iuser1=exit?W_FL_TFC_TELEPORTER_EXIT:W_FL_TFC_TELEPORTER_ENTRANCE;

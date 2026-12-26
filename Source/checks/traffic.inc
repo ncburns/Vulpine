@@ -19,7 +19,8 @@
         check(take(&b,m,3,6,HandFrag,82,true),"ally clearing doorway in time");
         mate.origin=wp(6)+Vector(0,180,0);mate.velocity=Vector(0,-200,0);
         b.f_think_time=m.prime+concTime(wp(6)-v.origin)+.01f;
-        check(jumpRun(&b,m) && m.mode==Air && m.shortOf.x<=-80 && std::fabs(m.shortOf.y)<1 &&
+        if(!tm)check(!jumpRun(&b,m) && m.mode==Free && !(v.button&IN_JUMP),"Blue refuses a landing short of the pad");
+        else check(jumpRun(&b,m) && m.mode==Air && m.shortOf.x<=-80 && std::fabs(m.shortOf.y)<1 &&
               m.bow.Length2D()==0,"an ally who turns back during prime gets a straight short landing");
         release(&b,m);m={};world.maxClients=0;command.clear();
     }

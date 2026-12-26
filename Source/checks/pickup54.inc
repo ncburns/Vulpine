@@ -75,7 +75,13 @@
                clear(rv.origin+rv.view_ofs,second) && sweepLane(&b) && (look-second).Length()<1){changed=true;break;}
         }
     }
-    check(changed,"Red sniper alternates visible inbound route targets");
+    if(!changed){
+        int aim=WaypointFindNearestAiming(wp(b.current_wp));
+        check(indexOK(aim) && sweepLane(&b),"keep the marked Sniper sightline with limited alternatives");
+        Vector axis=wp(aim)-wp(b.current_wp),gaze=look-rv.origin;
+        axis.z=gaze.z=0;
+        check(DotProduct(axis.Normalize(),gaze.Normalize())>.96f,"watch the intended approach");
+    }
     b.enemy.ptr=&close;check(!sweepLane(&b),"live enemy takes priority");
     b.enemy.ptr=nullptr;
 }

@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-25.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Included in namespace vulpine::ai.
@@ -12,7 +13,7 @@ inline bool closeShot(bot_t* b,Vector dir,bool contact=false){
     if(dir.Length2D()<1)return false;
     dir=dir.Normalize();
     const Vector eye=v.origin+v.view_ofs;
-    float best=1e5f;Vector spot;
+    float best=1e5f;Vector spot;edict_t* target=nullptr;
     for(int i=1;i<=gpGlobals->maxClients;i++){
         auto* e=INDEXENT(i);
         if(!e || e->free || e==b->pEdict || e->v.team!=2-b->current_team ||
@@ -31,10 +32,21 @@ inline bool closeShot(bot_t* b,Vector dir,bool contact=false){
         if(score>=best)continue;
         TraceResult tr{};UTIL_TraceLine(eye,aim,dont_ignore_monsters,b->pEdict,&tr);
         if(tr.pHit!=e && (tr.flFraction<1 || tr.fStartSolid || tr.fAllSolid))continue;
-        best=score;spot=aim;
+        best=score;spot=aim;target=e;
     }
     if(best>=1e5f)return false;
-    if(shootStructure(b,spot,true))return true;
+    // The carrier fires without entering BotFight. Use the same feet
+    // solution here, retaining the last rocket for a movement jump.
+    if(b->current_weapon.iId==TF_WEAPON_RPG && soldierOpponent(b,target)){
+        if(b->current_weapon.iClip>1 && (target->v.origin-v.origin).Length2D()>226){
+            const auto shot=soldierShot(b,target,b->aimDrift);
+            if(shot.clear){
+                BotSetFacing(b,shot.aim);
+                if(rocketAligned(b,shot.aim)){v.button&=~IN_RELOAD;v.button|=IN_ATTACK;}
+                return true;
+            }
+        }
+    }else if(shootStructure(b,spot,true))return true;
     if(heavyClass(b))return false; // dry, no loaded shotgun either
     // Leave a loaded RPG available for the boost. For close quarters
     // select a non-explosive weapon without starting an attack job.

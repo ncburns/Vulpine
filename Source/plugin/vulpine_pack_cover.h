@@ -139,6 +139,7 @@ inline bool holdScreen(bot_t* b,Pack& q){
     b->f_move_speed=b->f_side_speed=b->f_vertical_speed=0;
     v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT|IN_JUMP|IN_USE|IN_DUCK);
     if(screen==Screen::Low)v.button|=IN_DUCK;
+    duckInCover(b);
     q.progress=0;q.recheck=0;
     BotSetFacing(b,src);
     return true;

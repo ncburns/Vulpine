@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-24.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Included in namespace vulpine::ai.
@@ -69,9 +70,15 @@ inline void walkTo(bot_t* b,Vector dest,bool precise=false){
     b->f_dontEvadeTime=b->f_bunnyHopTime=t+.3f;
     b->f_current_wp_deadline=t+BOT_WP_DEADLINE;
     v.button&=~(IN_DUCK|IN_ATTACK|IN_ATTACK2|IN_JUMP|IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
-    if(delta.Length2D()>1)BotSetFacing(b,v.origin+v.view_ofs+delta);
+    const bool demo=v.playerclass==TFC_CLASS_DEMOMAN;
+    if(delta.Length2D()>(demo?14.f:1.f))BotSetFacing(b,v.origin+v.view_ofs+delta);
     float yaw=v.v_angle.y*.01745329252f;
-    Vector step=delta.Normalize()*std::clamp(delta.Length2D()*4.5f,precise?16.f:54.f,165.f);
+    const float distance=delta.Length2D();
+    float pace=std::clamp(distance*4.5f,precise?16.f:54.f,165.f);
+    if(v.playerclass==TFC_CLASS_ENGINEER && b->f_max_speed>0)
+        pace=distance>=46.f?b->f_max_speed:std::min(b->f_max_speed,std::max(precise?16.f:42.f,distance*5.2f));
+    if(demo && distance<18)pace=distance<2.f?0.f:distance*3.f;
+    Vector step=delta.Normalize()*pace;
     b->f_move_speed=step.x*std::cos(yaw)+step.y*std::sin(yaw);
     b->f_side_speed=step.x*std::sin(yaw)-step.y*std::cos(yaw);
 }
@@ -129,6 +136,10 @@ inline bool progressVia(const bot_t* b,Placement& p,Vector from){
 }
 inline void resetAim(Placement& p,Trap& r,const bot_t* b){
     r.volley=false;
+    if(r.shot.slope && r.shotAt<0){
+        // A range learned on one ramp bearing is unsafe on the next.
+        r.shot.measured=false;r.shot.drift=0;r.shot.perDegree=11;
+    }
     if(p.item && p.picked && !p.retreat)
         p.misses[p.cursor++%5]={p.pose,b->f_think_time+13.f};
     p.legBest=1e6f;
@@ -239,7 +250,7 @@ inline PostView postView(const bot_t* b,const Placement& p,Vector stand,Vector* 
     if(range<165 || range>watchRange)return NoView;
     auto sees=[&](Vector eye){return (eye-mark).Length()<=watchRange && clear(eye,mark);};
     if(sees(stand-Vector(0,0,6)))return CrouchView;
-    if(sees(stand+Vector(0,0,28)) && floorAt(b,stand))return StandingView;
+    if(!lowDefender(b) && sees(stand+Vector(0,0,28)) && floorAt(b,stand))return StandingView;
     // A low slit may show only the oncoming player's upper body, or
     // the last few strides of the approach before the flag disappears.
     Vector axis=p.watch-mark;axis.z=0;
@@ -272,8 +283,10 @@ inline void holdPost(bot_t* b,Placement& p,Vector target){
         target=watchMark(p);
         const PostView view=postView(b,p,standing(v),&target);
         if(view==NoView)p.cover=-1;
-        peek=view==StandingView && std::fmod(std::max(0.f,t-p.check),.85f)>=.38f;
+        peek=!lowDefender(b) && view==StandingView && std::fmod(std::max(0.f,t-p.check),2.4f)>=1.65f;
     }
+    b->f_move_speed=b->f_side_speed=0;
+    v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT|IN_JUMP);
     if(peek){v.button&=~IN_DUCK;b->f_duck_time=0;}
     else {v.button|=IN_DUCK;b->f_duck_time=t+.20f;}
     BotSetFacing(b,target);
@@ -428,6 +441,31 @@ inline int postEntry(bot_t* b,Vector post){
     }
     return via;
 }
+// The steep shot bounces within a few units of the crouched player,
+// offset to the barrel side. A ramp seam under the muzzle can throw
+// the whole group away even if the target and stance are at one height.
+inline float bounceCost(const bot_t* b,Vector from,Vector to){
+    Vector d=to-from;d.z=0;
+    if(d.Length2D()<1)return 1000;
+    d=d.Normalize();
+    Vector right(d.y,-d.x,0),foot,n;
+    if(!treadAt(b,from,foot,n))return 1000;
+    // A steep first contact can send even the steepest shot
+    // back down the ramp, behind the shooter.
+    if(n.z<.99f)return 1000;
+    float worst=0;
+    for(float lead:{-8.f,6.f,22.f}){
+        Vector impact,plane;
+        if(!treadAt(b,foot+right*8.f+d*lead,impact,plane))return 1000;
+        float seam=std::fabs(DotProduct(impact-foot,n));
+        if(seam>10 || DotProduct(n,plane)<.90f)return 1000;
+        // The horizontal part of the normal points downhill. A pitch
+        // change alone won't cure cross-slope deflection or a long roll.
+        worst=std::max(worst,seam*18.f+520.f*std::fabs(DotProduct(right,plane))+
+            490.f*std::max(0.f,DotProduct(d,plane))+320.f*(1.f-plane.z));
+    }
+    return worst;
+}
 inline bool flagPost(bot_t* b,Placement& p){
     auto& r=traps[b-bots];
     auto& shot=r.shot;shot.flagAim=true;
@@ -475,12 +513,17 @@ inline bool flagPost(bot_t* b,Placement& p){
             if(!found)continue;
             Vector ground=post-Vector(0,0,36);
             float rise=std::fabs(ground.z-foot.z);
-            bool slope=p.slope || stair || rise>32;
+            bool slope=p.slope || stair || rise>32 || normal.z<.998f;
             // Shooting up a row of risers is a last resort. Favor a
             // level landing or an angle down the stairs even if slightly
             // farther from the preferred horizontal range.
             float score=-1.6f*rise+DotProduct(dir,zero)*6.f-
                 .75f*std::fabs(radius-wanted)-3.f*std::max(0.f,foot.z-ground.z-16.f);
+            if(p.slope){
+                // The uphill side gives a downward shot. Prefer a
+                // flat stance below the target, shooting into the rise.
+                score-=6.f*std::max(0.f,ground.z-foot.z-6.f);
+            }
             if(lastDeck){
                 // Keep the default stance deterministic, try a different
                 // bearing on misses even when range calibration changes.
@@ -500,6 +543,10 @@ inline bool flagPost(bot_t* b,Placement& p){
             if(rise>(stair?160.f:90.f) || score<=best ||
                !clear(post-Vector(0,0,6),target))continue;
             if(!floorLane(b,ground,foot,slope) && !(stair && steppedLane(b,ground,foot)))continue;
+            float bounce=bounceCost(b,ground,foot);
+            if(bounce>=1000)continue;
+            score-=bounce;
+            if(bounce>2)slope=true;
             Vector beyond;
             if(!treadAt(b,foot-dir*74,beyond,normal) || std::fabs(beyond.z-foot.z)>20)score-=122.f;
             if(score<=best)continue;
@@ -515,7 +562,7 @@ inline bool flagPost(bot_t* b,Placement& p){
             }
             best=score;p.pose=post;p.via=via;shot.slope=slope;
         }
-        if(best>-1e7f && (!stair || best>=-54 || ring>=6))return true;
+        if(best>-1e7f && (best>=-54 || ring>=6))return true;
     }
     if(best>-1e7f)return true;
     if(localBest<=-1e7f)return false;
@@ -528,8 +575,15 @@ inline bool pickPosition(bot_t* b,Placement& p){
     const auto from=standing(b->pEdict->v);
     if(!terrain(b,p.origin,under,n))return false;
     auto& shot=traps[b-bots].shot;
-    shot.slope=p.slope;shot.flagAim=p.item!=nullptr;
-    const float wanted=shot.setback();
+    shot.slope=p.slope;shot.flagAim=p.item!=nullptr;shot.surveyed=true;
+    // On a sloping target, survey additional bearings using the
+    // same floor contact and barrel-clearance checks as a dropped flag.
+    if(p.slope && n.z<.99f){
+        bool ok=flagPost(b,p);
+        shot.flagAim=false;
+        if(ok)return true;
+    }
+    const float wanted=shot.measured?shot.setback():(p.slope?350.f:313.f);
     // Prefer a level line across a slope over rolling straight downhill.
     Vector base=p.slope?Vector(-n.y,n.x,0):from-p.origin;base.z=0;
     if(base.Length2D()<.1f)base=Vector(0,-1,0);
@@ -538,7 +592,7 @@ inline bool pickPosition(bot_t* b,Placement& p){
     float high=-1e8f;
     const Vector floor=under-Vector(0,0,36.125f+16.f*(std::fabs(n.x)+std::fabs(n.y))/n.z);
     const auto face=under-Vector(0,0,20);
-    const float padRadii[]={wanted,208,256,302,194};
+    const float padRadii[]={wanted,302,336,368,256,226,208,194};
     for(float radius:padRadii){
       const int samples=16;
       for(int k=0;k<samples;k++){
@@ -551,10 +605,13 @@ inline bool pickPosition(bot_t* b,Placement& p){
             !terrain(b,probe+Vector(0,0,76),at,n) &&
             !terrain(b,probe-Vector(0,0,76),at,n)) ||
            (p.tries && (at-p.previous).Length2D()<32))continue;
-        const bool pitched=p.slope || std::fabs(at.z-under.z)>32.f;
+        const bool pitched=p.slope || n.z<.998f || std::fabs(at.z-under.z)>32.f;
         if(std::fabs(at.z-under.z)>87.f ||
            !clear(at-Vector(0,0,6),face) ||
+           (pitched && !clear(at-Vector(0,0,6),floor+Vector(0,0,12))) ||
            !floorLane(b,at-Vector(0,0,36),floor,pitched))continue;
+        float bounce=bounceCost(b,at-Vector(0,0,36),floor);
+        if(bounce>=1000)continue;
         bool direct=firingWalk(b,from,at);
         int via=-1;
         float best=1e6f;
@@ -572,10 +629,16 @@ inline bool pickPosition(bot_t* b,Placement& p){
         // open stairwells and along the edge of the Intake pool.
         Vector past,normal;
         bool room=terrain(b,floor-dir*74, past,normal) && std::fabs(past.z-under.z)<20;
-        float score=(direct?190.f:0.f)+DotProduct(dir,base)*18.f+
+        float score=(direct?190.f:0.f)-bounce+DotProduct(dir,base)*18.f+
                  (room?160.f:0.f)-std::fabs(radius-wanted)*1.2f-
                  std::fabs(at.z-under.z)*1.5f-(from-at).Length2D()*.14f-(direct?0:best*.4f);
-        if(score>high){p.pose=at;p.via=via;high=score;shot.slope=pitched;}
+        if(p.slope){
+            score-=7.f*std::max(0.f,at.z-under.z-5.f);
+            // On a drop the first bounce can carry well past the
+            // trap even at maximum depression. Buy extra runout.
+            if(at.z>under.z+18.f)score-=5.f*std::max(0.f,350.f-radius);
+        }
+        if(score>high){p.pose=at;p.via=via;high=score;shot.slope=pitched || bounce>2;}
       }
       if(high>235.f)break;
     }
@@ -690,7 +753,7 @@ inline int workTrap(bot_t* b,job_struct& j,Placement& p){
     if((from-target).Length2D()<(p.item?flagMinimum:minimumSetback) || (from-target).Length2D()>maximumSetback){
         resetAim(p,r,b);return JOB_UNDERWAY;
     }
-    r.shot.slope=(p.item && r.shot.slope) || p.slope || std::fabs(from.z-36-target.z)>37;
+    r.shot.slope=r.shot.slope || p.slope || std::fabs(from.z-36-target.z)>37;
     if(!p.wait)p.wait=now+(onPad && !p.item && cap==4?
         (b->current_weapon.iId!=TF_WEAPON_PL || !b->current_weapon.iClip?4.7f:3.4f):
         (b->current_weapon.iClip==0?3.4f:2.0f));

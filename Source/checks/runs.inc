@@ -34,7 +34,7 @@
             std::cout<<std::endl;
         }
         {
-            const int arrival=std::array<int,3>{114,245,514}[stage];
+            const int arrival=std::array<int,3>{130,246,479}[stage];
             for(int cls:{TFC_CLASS_SOLDIER,TFC_CLASS_MEDIC,TFC_CLASS_DEMOMAN,TFC_CLASS_SPY}){
                 setup(cls,arrival,0);b.bot_has_flag=true;b.enemy.ptr=&other;
                 b.grenades[0]=b.grenades[1]=1;

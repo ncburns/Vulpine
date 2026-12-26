@@ -39,35 +39,78 @@ inline bool flagNearDevice(const bot_t* b,const edict_t* device,int cap){
     }
     return false;
 }
-inline bool fieldRepair(bot_t* b){
+// A teammate's equipment is an opportunity for a stationary swing, never
+// a destination. Revalidate our gun every frame, even on an untagged map.
+inline float sentryCapacity(const edict_t* g){
+    if(g->v.max_health>0)return g->v.max_health;
+    const auto* name=g->v.model?STRING(g->v.model):"";
+    if(std::strstr(name,"sentry3.mdl"))return 216.f;
+    if(std::strstr(name,"sentry2.mdl"))return 180.f;
+    return 150.f;
+}
+inline bool freeWrench(const bot_t* b){
+    const auto& v=b->pEdict->v;
+    if(!grounded(b) || v.movetype==MOVETYPE_FLY || v.waterlevel || metal(b)<45 ||
+       (b->enemy.ptr && b->enemy.f_lastSeen+.65f>b->f_think_time) || buildingHere(b) ||
+       b->sentryThrow.gun || BufferedJobIndex(b,JOB_BUILD_SENTRY)>=0)return false;
+    if(!b->has_sentry)return true;
+    auto* gun=b->sentry_edict;
+    if(!gun || gun->free || (gun->v.flags&FL_KILLME) || gun->v.health<=0 ||
+       gun->v.health+.5f<sentryCapacity(gun) || !gun->v.model ||
+       !std::strstr(STRING(gun->v.model),"sentry3.mdl") ||
+       (b->sentry_ammo>=0 && b->sentry_ammo<100))return false;
+    const Vector diff=v.origin-gun->v.origin;
+    return diff.Length2D()<=55 && std::fabs(diff.z)<=55;
+}
+inline bool fieldRepair(bot_t* b,bool friendsOnly=false){
     auto& v=b->pEdict->v;
-    if(v.playerclass!=TFC_CLASS_ENGINEER || b->bot_has_flag || !tactics(b))return false;
+    if(v.playerclass!=TFC_CLASS_ENGINEER || b->bot_has_flag || (!friendsOnly && !tactics(b)) || b->current_team<0 || b->current_team>=MAX_TEAMS)return false;
     auto& trip=serviceTrips[b-bots];
     float now=b->f_think_time;
     if(trip.player!=b->pEdict || trip.spawn!=b->last_spawn_time || now<trip.last){
         trip={};trip.player=b->pEdict;trip.spawn=b->last_spawn_time;
     }
     trip.last=now;
+    if(friendsOnly && trip.slot>=0 && trip.slot!=3)trip.slot=-1;
     edict_t* parts[]={b->dispenser_edict,b->tpEntrance,b->tpExit,trip.part[3].e};
     const int tags[]={-1,b->tpEntranceWP,b->tpExitWP,-1};
     auto usableDevice=[&](edict_t* e,int k){
         if(!e || e->free || !e->v.classname || e->v.health<=0 ||
            (e->v.flags&FL_KILLME) || (e->v.effects&EF_NODRAW))return false;
         bool depot=!std::strcmp(STRING(e->v.classname),"building_dispenser");
-        if(!depot && std::strcmp(STRING(e->v.classname),"building_teleporter"))return false;
+        bool sentry=!std::strcmp(STRING(e->v.classname),"building_sentrygun");
+        if(!depot && !sentry && std::strcmp(STRING(e->v.classname),"building_teleporter"))return false;
+        if(sentry && k!=3)return false;
+        if(k==3 && (e==b->sentry_edict || e==b->dispenser_edict || e==b->tpEntrance || e==b->tpExit))return false;
         if(k<3 && depot!=(k==0))return false;
         int tm=BotTeamColorCheck(e);
         if((e->v.team && e->v.team!=b->current_team+1) || (tm>=0 && tm!=b->current_team))return false;
         auto* owner=e->v.owner;
-        if(!depot && !owner)owner=e->v.euser1;
+        if(!owner)owner=e->v.euser1;
         bool known=owner && !owner->free && (owner->v.flags&(FL_CLIENT|FL_FAKECLIENT));
         if(known && owner!=b->pEdict && owner->v.team!=b->current_team+1)return false;
+        if(k==3 && known && owner==b->pEdict)return false;
+        // TFC can clear team, owner and colormap on a finished dispenser.
+        // Use the builder's equipment record, never distance or skin.
+        if(k==3 && !known && !e->v.team && tm<0){
+            for(auto& maker:bots){
+                if(!maker.is_used || !maker.pEdict || maker.pEdict->free ||
+                   maker.pEdict->v.playerclass!=TFC_CLASS_ENGINEER)continue;
+                if(sentry ? (maker.has_sentry && maker.sentry_edict==e) :
+                   depot ? (maker.has_dispenser && maker.dispenser_edict==e) :
+                   (maker.tpEntrance==e || maker.tpExit==e))
+                    return &maker!=b && maker.current_team==b->current_team &&
+                           maker.pEdict->v.team==b->current_team+1;
+            }
+            return false;
+        }
         if(k==3)return e->v.team==b->current_team+1 || tm==b->current_team ||
                          (known && owner->v.team==b->current_team+1);
         return !known || owner==b->pEdict;
     };
     auto valid=[&](int k){return usableDevice(parts[k],k);};
     auto limit=[](const edict_t* e){
+        if(!std::strcmp(STRING(e->v.classname),"building_sentrygun"))return sentryCapacity(e);
         if(e->v.max_health>0)return e->v.max_health;
         return std::strcmp(STRING(e->v.classname),"building_dispenser")?80.f:150.f;
     };
@@ -79,7 +122,7 @@ inline bool fieldRepair(bot_t* b){
         if(trip.slot>=0){
             trip.part[trip.slot].retry=now+delay;
             trip.slot=-1;trip.next=now+.14f;
-            if(liveGun(b)){b->goto_wp=b->sentryWaypoint;b->branch_waypoint=-1;}
+            if(!friendsOnly && liveGun(b)){b->goto_wp=b->sentryWaypoint;b->branch_waypoint=-1;}
         }
         return false;
     };
@@ -99,7 +142,7 @@ inline bool fieldRepair(bot_t* b){
         trip.next=trip.part[0].retry=0;
         if(trip.slot>0)trip.slot=-1;
     }
-    const bool posted=gate || (guardGun(b) && !pad && (!history || history->prior<0));
+    const bool posted=gate || postOwner(b) || (guardGun(b) && !pad && (!history || history->prior<0));
     const auto nearby=[&](edict_t* e){
         if(gate)return !needsMetal(b) && (e->v.origin-v.origin).Length()<55 &&
             (v.origin-b->sentry_edict->v.origin).Length2D()<62;
@@ -143,21 +186,20 @@ inline bool fieldRepair(bot_t* b){
     if(trip.slot<0){
         if(now<trip.next)return false;
         trip.next=now+.25f;
-        // Catch a damaged nearby teammate building or an untracked building
-        // after a respawn. Only take a short local detour on positive team ID.
-        float nearest=128;
+        // No approach route or shoulder steps for a teammate's equipment.
+        float nearest=55.01f;
         parts[3]=nullptr;
-        for(const char* cls:{"building_dispenser","building_teleporter"}){
+        if(freeWrench(b))for(const char* cls:{"building_sentrygun","building_dispenser","building_teleporter"}){
             edict_t* unit=nullptr;
             while((unit=FIND_ENTITY_BY_CLASSNAME(unit,cls)) && !FNullEnt(unit)){
                 if(unit==parts[0] || unit==parts[1] || unit==parts[2] || !usableDevice(unit,3) ||
                    unit->v.health+.5f>=limit(unit) || assigned(unit))continue;
-                float dist=(v.origin-unit->v.origin).Length();
-                if(dist<nearest && nearby(unit)){parts[3]=unit;nearest=dist;}
+                float dist=(v.origin-unit->v.origin).Length2D();
+                if(dist<nearest && std::fabs(v.origin.z-unit->v.origin.z)<56 && nearby(unit)){parts[3]=unit;nearest=dist;}
             }
         }
         float best=1e8f;
-        for(int k=0;k<4;k++){
+        for(int k=friendsOnly?3:0;k<4;k++){
             if(!valid(k) || !nearby(parts[k]) || assigned(parts[k]))continue;
             auto* e=parts[k];auto& h=trip.part[k];
             if(h.e!=e || h.serial!=e->serialnumber)h={e,e->serialnumber,e->v.health,0};
@@ -211,7 +253,7 @@ inline bool fieldRepair(bot_t* b){
         trip.localOnly=!trip.viaStand && (localOnly || trip.slot==3);
         trip.hp=parts[trip.slot]->v.health;trip.best=1e6f;
         trip.remaining=trip.viaStand?WaypointDistanceFromTo(b->current_wp,trip.via,b->current_team):INT_MAX;
-        trip.until=now+18+(trip.viaStand?std::min(trip.remaining/160.f,55.f):0.f);
+        trip.until=now+(trip.slot==3?2.5f:18.f)+(trip.viaStand?std::min(trip.remaining/160.f,55.f):0.f);
         trip.stall=now+3.5f;
         trip.swing=-1;trip.approach=0;trip.stepUntil=0;
     }
@@ -219,6 +261,8 @@ inline bool fieldRepair(bot_t* b){
     if(e!=h.e || !valid(k) || h.serial!=e->serialnumber || e->v.health+.5f>=full(k))
         return finish(0);
     h.high=std::max(h.high,e->v.health);
+    if(k==3 && (!freeWrench(b) || (e->v.origin-v.origin).Length2D()>55 ||
+       std::fabs(e->v.origin.z-v.origin.z)>=56))return finish(.3f);
     if(!nearby(e) || threatened(k) || (!k && !red(b) && b->f_dispenserDetTime>0))return finish(.4f);
     if(trip.viaStand){
         if(!damagedPad || posted || !indexOK(trip.via))return finish(.2f);
@@ -234,12 +278,34 @@ inline bool fieldRepair(bot_t* b){
     if(d<trip.best-9 || e->v.health>trip.hp){trip.stall=now+3.5f;trip.best=d;}
     if(e->v.health>trip.hp){trip.swing=-1;trip.stepUntil=0;trip.approach=0;}
     trip.hp=e->v.health;
-    b->branch_waypoint=-1;b->f_pause_time=0;b->f_dontEvadeTime=now+.3f;
+    if(k!=3)b->branch_waypoint=-1;
+    b->f_pause_time=0;b->f_dontEvadeTime=now+.3f;
     b->f_bunnyHopTime=now+.4f;
     v.button&=~(IN_ATTACK|IN_ATTACK2|IN_RELOAD);
     TraceResult tr{};
     UTIL_TraceLine(v.origin+v.view_ofs,face,dont_ignore_monsters,b->pEdict,&tr);
     const bool screened=tr.pHit!=e && (tr.flFraction<1 || tr.fStartSolid || tr.fAllSolid);
+    if(k==3){
+        // Keep the existing post. Stop at once on a blocked swing, a lost
+        // target or a lack of progress. Never enter the movement code below.
+        if(screened || d>55 || (trip.swing>=0 && now-trip.swing>.9f))return finish(1.f);
+        v.button&=~(IN_FORWARD|IN_BACK|IN_JUMP|IN_MOVELEFT|IN_MOVERIGHT);
+        b->f_move_speed=b->f_side_speed=0;
+        BotSetFacing(b,face);
+        v.button|=IN_DUCK;b->f_duck_time=now+.14f;
+        if(b->current_weapon.iId!=TF_WEAPON_SPANNER)UTIL_SelectItem(b->pEdict,"tf_weapon_spanner");
+        else if(linedUp(b,face,.976f)){
+            Vector forward;
+            UTIL_MakeVectorsPrivate(v.v_angle,forward,nullptr,nullptr);
+            TraceResult contact{};const auto eye=v.origin+v.view_ofs;
+            UTIL_TraceLine(eye,eye+forward*64,dont_ignore_monsters,b->pEdict,&contact);
+            if(contact.pHit==e && !contact.fStartSolid && !contact.fAllSolid){
+                v.button|=IN_ATTACK;
+                if(trip.swing<0)trip.swing=now;
+            }
+        }
+        return true;
+    }
     if(trip.viaStand && serviceCrossing(b,trip.via))return true;
     if(trip.viaStand && (d>132 || std::fabs(face.z-v.origin.z)>62 || screened)){
         auto stand=pads[b-bots].stand;

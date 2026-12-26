@@ -1,14 +1,52 @@
+// Modified for Vulpine on 2026-12-25.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Included in namespace vulpine::ai.
 // No new edges, no inferred train buttons or scripted detpack targets.
 #include "vulpine_defense.h"
+#include "vulpine_tunnels.h"
 inline void chooseBranch(bot_t* b,Move& m,int cap){
     const int start=b->current_wp,tm=m.team;
     float now=b->f_think_time;
     if(!indexOK(start)||tm<0||tm>1)return;
     int direct=WaypointDistanceFromTo(start,cap,tm);
     auto& via=m.laneVia;
+    // Favor the first ladder above the grenade pickup on the stock
+    // graph. Only the normal jump planner may prime or jump from there.
+    if(tm==0 && b->bot_has_flag && !m.routePicked && direct>1900 &&
+       now>=m.tryLane && b->pEdict->v.health>=42 &&
+       ((bot_use_grenades && (((b->pEdict->v.playerclass==TFC_CLASS_SCOUT ||
+         b->pEdict->v.playerclass==TFC_CLASS_MEDIC) && b->grenades[SecondaryGrenade]>0 && durable(b,HandConc)) ||
+          (b->grenades[PrimaryGrenade]>0 && durable(b,HandFrag)))) ||
+         (b->pEdict->v.playerclass==TFC_CLASS_SOLDIER && durable(b,Rocket) &&
+          (b->pEdict->v.weapons&(1<<TF_WEAPON_RPG) || b->current_weapon.iId==TF_WEAPON_RPG))) &&
+       num_waypoints==713 && cap==77 && launchMark(cap)==0 &&
+       (wp(41)-Vector(806,1882,-28)).Length()<6){
+        int best=direct+1080;
+        for(int id:{41,60,265}){
+            if(!vulpine::profiles::usable(id,0) || !route(start,id,0) || !route(id,cap,0) ||
+               (wp(id)-Vector(806,1882,-28)).Length()>190 || jumpRoom(b,wp(id)) ||
+               !jumpHeadroom(b,wp(id)) || boostBlocked(b,wp(id)))continue;
+            int approach=WaypointDistanceFromTo(start,id,0),left=WaypointDistanceFromTo(id,cap,0);
+            if(approach<100 || left<0 || left>=direct || approach+left>=best)continue;
+            best=approach+left;via=id;m.routePicked=true;m.laneExit=-1;
+        }
+    }
+    if(int pass=timedPassage(b,cap);indexOK(pass) && !(cap==77 && launchMark(cap)==0 && (via==41 || via==60 || via==265))){
+        m.laneVia=m.laneExit=-1;m.routePicked=true;b->branch_waypoint=pass;return;
+    }
+    if(tm==0 && cap==3 && intakeGraph() && b->bot_has_flag && !m.routePicked &&
+       (wp(0)-b->pEdict->v.origin).Length2D()<365 && route(start,103,0) && route(103,cap,0) &&
+       route(start,55,0) && route(55,cap,0)){
+        static unsigned epoch=0,run=0;
+        if(epoch!=gateTime::level){epoch=gateTime::level;run=0;}
+        // Commit to the far landing, never merely to the entrance.
+        // A later lethal threat can override this default in reconsiderLane.
+        // Three upper crossings per flat alternative. The selection is
+        // per pickup, never per frame or per interrupted navigation job.
+        via=(run++%4==2)?55:103;
+        m.laneExit=-1;m.routePicked=true;
+    }
     if(indexOK(m.laneExit) && (start==via || start==m.laneExit)){
         via=m.laneExit;m.laneExit=-1;
     }
@@ -52,7 +90,8 @@ inline void syncLevel(bot_t* b){
     // map. Keep the live identity until escapeDue can check the entity.
     auto& pack=packs[n];
     if(pack.level!=gateTime::level || (!pack.guard.player && !pack.setting.player))pack=Pack{};
-    charges[n]=Charge{};evasions[n]=Evasion{};hops[n]=Hop{};
+    if(!heldGateShot(b,charges[n]))charges[n]=Charge{};
+    evasions[n]=Evasion{};hops[n]=Hop{};
     watch[n]=Watch{};traps[n]=Trap{};places[n]=Placement{};cuts[n]=Cutoff{};
     condition[n]=Condition{};supply[n]=Supply{};waves[n]=Wave{};reviews[n]=Review{};
     builds[n]=Builder{};intake[n]=IntakeBay{};windows[n]=GateBuild{};pads[n]=PadWatch{};
@@ -81,7 +120,8 @@ inline bool readyRoute(bot_t* b,Life& x,int goal){
     float now=b->f_think_time;
     if(x.from!=b->current_wp || x.to!=goal || x.nav<=now){
         x.from=b->current_wp;x.to=goal;x.nav=now+.45f;
-        x.path=vulpine::profiles::usable(x.from,b->current_team) && route(x.from,goal,b->current_team);
+        x.path=(vulpine::profiles::usable(x.from,b->current_team) || intakeTurn(x.from,b->current_team)) &&
+               route(x.from,goal,b->current_team);
         if(!x.path && vulpine::profiles::handoffs() && rejoin(b,goal)){x.from=b->current_wp;x.path=true;}
     }
     return x.path;
@@ -223,7 +263,7 @@ inline bool flagRoomControl(bot_t* b){
 inline bool collectHandoff(bot_t* b){
     const int team=b->current_team;
     const auto& item=vulpine::profiles::waiting;
-    if(!vulpine::profiles::handoffs() || team!=vulpine::profiles::map.attacker || !item.dropped() ||
+    if((!team && blueObjective(b)) || !vulpine::profiles::handoffs() || team!=vulpine::profiles::map.attacker || !item.dropped() ||
        b->bot_has_flag || b->nadePrimed || !indexOK(b->current_wp))return false;
     const int home=vulpine::profiles::map.home[team];
     if(!vulpine::profiles::usable(home,team))return false;
@@ -342,6 +382,9 @@ inline bool regroup(bot_t* b,Life& x){
     const int tm=b->current_team;
     if(!indexOK(b->current_wp))return false;
     auto& order=orders[b-bots];
+    // An advanced objective can still have live opening guns. A general
+    // rally must not drag a working owner or committed builder off post.
+    if(liveGun(b) || gateRun(b) || gateClaim(b))return false;
     const bool relay=vulpine::profiles::onward();
     if(relay){
         if(order.arrived || b->pEdict->v.health<30 || BufferedJobIndex(b,JOB_DROWN_RECOVER)>=0)return false;
@@ -400,11 +443,218 @@ inline bool regroup(bot_t* b,Life& x){
     b->f_pause_time=0;b->f_duck_time=0;b->branch_waypoint=-1;
     return go(b,x.rally);
 }
+// Match a real shutter, train and both stops to the live route graph.
+// The node numbers are intentionally not tied to a waypoint revision.
+struct Shuttle {Vector start,end,off,exit;};
+inline const Shuttle shuttle[2]={
+    {{-3668,-1892,-1944},{-3668,1796,-1944},{-3668,1700,-1944},{-3250,2016,-1944}},
+    {{2744,3036,-1816},{3668,-164,-1816},{3568,-164,-1816},{3248,-384,-1816}}};
+inline int dockPoint(Vector pos){
+    for(int i=0;i<num_waypoints;i++)
+        if((wp(i)-pos).Length()<10 && vulpine::profiles::usable(i,0))return i;
+    return -1;
+}
+inline edict_t* dockedCar(const Shuttle& d){
+    edict_t* e=nullptr;
+    while((e=FIND_ENTITY_BY_CLASSNAME(e,"func_train")) && !FNullEnt(e)){
+        if(e->free || !e->v.classname || std::strcmp(STRING(e->v.classname),"func_train"))continue;
+        Vector delta=center(e)-d.start,span=e->v.absmax-e->v.absmin;
+        if(delta.Length2D()<24 && std::fabs(delta.z)<48 && span.x>=82 && span.x<=96 &&
+           span.y>=82 && span.y<=96 && e->v.velocity.Length()<8)return e;
+    }
+    return nullptr;
+}
+inline void cabinHold(bot_t* b){
+    auto& m=state[b-bots];
+    if(m.mode!=Riding || m.player!=b->pEdict || !m.cart ||
+       b->pEdict->v.groundentity!=m.cart)return;
+    b->pEdict->v.button&=~(IN_JUMP|IN_DUCK|IN_USE|IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
+    b->f_move_speed=b->f_side_speed=b->f_vertical_speed=0;
+}
+// The dry service route is separate from the Intake swim and the two
+// bypass carts. One volunteer tries it at a time, at most once per life.
+inline bool boreRoute(bot_t* b,Move& m){
+    auto& v=b->pEdict->v;const float t=b->f_think_time;
+    if(m.team || !blueObjective(b) || !spillwayPad()){
+        if(m.mode==Tunnel)m.mode=Free;
+        return false;
+    }
+    const Vector here=standing(v);
+    const bool bottom=here.z>=-381 && here.z<=-310 && here.x>=-1540 &&
+        here.x<=-1250 && here.y>=-1168 && here.y<=-941;
+    // A fall can skip two ladder waypoints. Never aim back up at a missed
+    // rung. Recover even when the stock navigator lost the current node.
+    if(bottom && !v.waterlevel && (m.mode==Tunnel || (m.mode==Free && b->bot_has_flag)) &&
+       (m.mode==Free || m.step<=1 || !indexOK(b->current_wp))){
+        const int exit=dockPoint(Vector(-1344,-1040,-348));
+        const int foot=dockPoint(Vector(-1440,-1088,-348));
+        // On the last rung the hull can still touch the ladder. Test the
+        // short step off it, before normal navigation can climb back up.
+        TraceResult line{};
+        if(indexOK(foot))UTIL_TraceLine(here,wp(foot),ignore_monsters,b->pEdict,&line);
+        if(indexOK(foot) && indexOK(exit) && line.flFraction>=.995f &&
+           !line.fStartSolid && (grounded(b) || v.movetype==MOVETYPE_FLY ||
+                                  (here.z<=-328 && v.velocity.z<=0))){
+            if(m.mode==Free){
+                m.mode=Tunnel;m.chosen=true;m.lane=random_long(0,1)?1:-1;
+            }
+            m.step=2;m.limit=t+32;
+            b->current_wp=(here-wp(exit)).Length2D()<95?exit:foot;
+            b->lastgoto_wp=b->branch_waypoint=-1;
+            b->curr_wp_diff=-1;b->f_navProblemStartTime=b->f_pause_time=0;
+            b->f_current_wp_deadline=t+BOT_WP_DEADLINE;
+            b->routeFailureTally=0;
+            turns[b-bots]={};walks[b-bots]={};
+        }
+    }
+    if(m.mode==Free){
+        if(!indexOK(b->current_wp))return false;
+        if(m.chosen || !mobileClass(v.playerclass) || b->enemy.ptr || b->nadePrimed ||
+           v.health<80 || !grounded(b) || recoveryOwner(b) || boostTeam.demo==b ||
+           assembling(b) || here.x< -1850 || here.x> -130 || here.y< -3050 || here.y> -870 ||
+           std::fabs(here.z+60)>36)return false;
+        for(auto& o:state)if(&o!=&m && o.mode==Tunnel && t>=o.last && t-o.last<.8f)return false;
+        m.chosen=true;
+        if(random_long(1,4)!=2)return false;
+        m.mode=Tunnel;m.step=0;m.limit=t+27;m.lane=random_long(0,1)?1:-1;
+    }
+    if(m.mode!=Tunnel)return false;
+    if(t>m.limit || v.waterlevel || (v.health<55 && m.step<1)){
+        m.mode=Free;return false;
+    }
+    if(b->enemy.ptr && !b->bot_has_flag)return false;
+    const Vector legs[]={{-1616,-1216,-60},{-1344,-1040,-348},{-1328,-496,-348},
+        {0,-480,-348},{0,528,-348},{0,1968,-348},{944.f*m.lane,1488,-348}};
+    while(m.step<7){
+        auto dest=legs[m.step];
+        if((here-dest).Length()<68 || (m.step==0 && here.z< -150)){
+            ++m.step;
+            // Refresh only on real progress, so a slower class can finish.
+            m.limit=std::max(m.limit,t+14.f);continue;
+        }
+        const int id=dockPoint(dest);
+        if(!indexOK(id)){m.mode=Free;return false;}
+        if((!indexOK(b->current_wp) || !route(b->current_wp,id,0)) && m.step>=2){
+            // Rejoin the current leg from a nearby dry node on this floor.
+            int pick=-1;float best=380;
+            for(int j=0;j<num_waypoints;++j){
+                if(!transit(j,0) || std::fabs(wp(j).z-here.z)>27)continue;
+                float dist=(wp(j)-here).Length();
+                if(dist>280 || !route(j,id,0))continue;
+                const float cost=dist+.05f*WaypointDistanceFromTo(j,id,0);
+                if(cost<best && dryCorridor(b,here,wp(j))){pick=j;best=cost;}
+            }
+            if(pick<0)return false;
+            b->current_wp=pick;b->f_current_wp_deadline=t+BOT_WP_DEADLINE;
+        }
+        if(!indexOK(b->current_wp) || !route(b->current_wp,id,0))return false;
+        b->branch_waypoint=-1;b->f_pause_time=0;
+        return go(b,id);
+    }
+    const float x=std::fabs(here.x);
+    if(x<392 || std::fabs(here.y-1488)>166 || v.health<76){m.mode=Free;return false;}
+    // Two separate chains overlap here. Transfer onto the ramp instead
+    // of following the service chain south, then circling back to it.
+    if(x>864 && here.z< -306){
+        const int ramp=dockPoint(Vector(here.x<0?-944.f:944.f,1488,-348));
+        if(indexOK(ramp) && (wp(ramp)-here).Length()<100 && route(ramp,5,0) &&
+           walkway(b,here,wp(ramp)) && b->current_wp!=ramp &&
+           (!indexOK(b->current_wp) || std::fabs(wp(b->current_wp).x)>860)){
+            b->current_wp=ramp;b->curr_wp_diff=-1;b->branch_waypoint=-1;
+            b->f_current_wp_deadline=t+BOT_WP_DEADLINE;
+        }
+    }
+    if(x<720 && grounded(b) && !b->enemy.ptr && t>=m.retryCap){
+        m.retryCap=t+.15f;
+        Boost type=v.playerclass==TFC_CLASS_SOLDIER?Rocket:
+            (v.playerclass==TFC_CLASS_SCOUT || v.playerclass==TFC_CLASS_MEDIC)?HandConc:HandFrag;
+        float peak=capArc(b,here,wp(5),type);
+        if(peak>0 && take(b,m,b->current_wp,5,type,peak,true)){
+            m.stride=type!=Rocket;return true;
+        }
+    }
+    return go(b,5);
+}
+inline bool dockRoute(bot_t* b,Move& m){
+    if(m.team || !g_engfuncs.pfnFindEntityByString)return false;
+    auto& v=b->pEdict->v;const float t=b->f_think_time;
+    if(m.mode==Free){
+        if(m.chosen || t<m.gateCheck || b->bot_has_flag || !indexOK(b->current_wp) ||
+           !mobileClass(v.playerclass) || b->enemy.ptr || b->nadePrimed || !grounded(b) ||
+           !blueObjective(b) || recoveryOwner(b) || boostTeam.demo==b || gateRun(b) ||
+           BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0)return false;
+        m.gateCheck=t+.36f;
+        const int k=blueStand();
+        if(k<0 || k>=2)return false;
+        const auto& d=shuttle[k];
+        if((v.origin-d.start).Length()>3850 || (!k && v.origin.y> -1510) ||
+           (k && v.origin.y<2060) || !openGate(tracks[k]))return false;
+        auto* car=dockedCar(d);
+        if(!car || (center(car)-d.start).Length2D()>24 || car->v.velocity.Length()>8)return false;
+        for(auto& o:state)if(&o!=&m && o.cart==car && takingRoute(o.mode) &&
+            o.mode!=Leaving && t>=o.last && t-o.last<.8f)return false;
+        int a=dockPoint(d.start),z=dockPoint(d.end),exit=dockPoint(d.exit);
+        if(!route(b->current_wp,a,0) || !route(a,z,0) || !route(z,exit,0))return false;
+        m.mode=Approach;m.chosen=true;m.from=a;m.land=z;m.laneExit=exit;
+        m.cart=car;m.pickSerial=car->serialnumber;m.lane=k;m.limit=t+42;m.boarded=0;
+        b->branch_waypoint=-1;
+    }
+    if(!takingRoute(m.mode))return false;
+    const auto& d=shuttle[m.lane];
+    if(t>m.limit || !m.cart || m.cart->free || !m.cart->v.classname || std::strcmp(STRING(m.cart->v.classname),"func_train") || m.pickSerial!=m.cart->serialnumber ||
+       blueStand()!=m.lane || !WaypointAvailable(m.land,0))return finish(b,m);
+    const Vector at=center(m.cart);
+    const bool on=v.groundentity==m.cart;
+    const bool docked=(at-d.start).Length2D()<26;
+    b->f_current_wp_deadline=t+BOT_WP_DEADLINE;
+    b->f_pause_time=0;b->f_bunnyHopTime=t+.4f;
+    if(m.mode==Approach || m.mode==Boarding){
+        if(!on && (!docked || !openGate(tracks[m.lane])))return finish(b,m);
+        if(!on && (v.origin-d.start).Length2D()>92){
+            if(b->enemy.ptr || b->nadePrimed)return false;
+            if(!go(b,m.from))return finish(b,m);
+            return true;
+        }
+        if(m.mode==Approach){m.mode=Boarding;m.lastProgress=t;}
+        if(t>m.lastProgress+4.f)return finish(b,m);
+        if(on && ((v.origin-at).Length2D()<16 || !docked || m.cart->v.velocity.Length()>8)){
+            m.mode=Riding;m.boarded=t;
+        }else{
+            v.button&=~(IN_JUMP|IN_DUCK);
+            steer(b,d.start,std::clamp((at-v.origin).Length2D()*3.6f,40.f,154.f));return true;
+        }
+    }
+    if(m.mode==Riding){
+        if((at-d.end).Length2D()<19){
+            m.mode=Leaving;m.lastProgress=t;m.step=0;b->current_wp=m.land;
+        }else{
+            if((!on && (at-v.origin).Length2D()>72) || t>m.boarded+16 ||
+               (docked && t>m.boarded+3.2f))return finish(b,m);
+            b->f_move_speed=b->f_side_speed=0;
+            cabinHold(b);return true;
+        }
+    }
+    if(m.mode==Leaving){
+        if(t>m.lastProgress+8)return finish(b,m);
+        if(!m.step){
+            if((v.origin-d.off).Length2D()>27){
+                steer(b,d.off,std::min(215.f,b->f_max_speed));return true;
+            }
+            int turn=dockPoint(d.off);if(indexOK(turn))b->current_wp=turn;
+            m.step=1;
+        }
+        if((v.origin-d.exit).Length2D()<45)return finish(b,m,m.laneExit);
+        if(!go(b,m.laneExit))return finish(b,m);
+        return true;
+    }
+    return false;
+}
 inline bool universal(bot_t* b){
     auto& v=b->pEdict->v;float now=b->f_think_time;
     const int n=int(b-bots);
     Move& m=state[n];Life& x=lives[n];
     bool ok=vulpine::profiles::active(b);
+    if(ok)observeTunnels(now);
     if(ok && vulpine::profiles::relay())refreshOrders(b);
     const bool localSpy=!ok && v.playerclass==TFC_CLASS_SPY &&
         b->current_team>=0 && b->current_team<MAX_TEAMS;
@@ -412,13 +662,14 @@ inline bool universal(bot_t* b){
        x.cls!=v.playerclass || m.player!=b->pEdict ||
        m.spawn!=b->last_spawn_time || m.team!=b->current_team || now<m.last || now>m.last+1){
         if(m.player==b->pEdict && m.held)release(b,m);
-        if(!ok && !x.key && !localSpy)return false;
+        if(!ok && !x.key && !localSpy)return chaseCorner(b);
         x={};x.graph=vulpineGraphRevision;x.key=ok?vulpine::profiles::map.serial:0;x.cls=v.playerclass;
         m=Move{};m.player=b->pEdict;m.spawn=b->last_spawn_time;m.team=b->current_team;
         ambush[n]=Ambush{};sightings[n]=ExitWatch{};watch[n]=Watch{};traps[n]=Trap{};
         if(!packs[n].guard.player)packs[n]=Pack{};
         builds[n]=Builder{};windows[n]=GateBuild{};supply[n]=Supply{};reviews[n]=Review{};hops[n]=Hop{};
-        waves[n]=Wave{};condition[n]=Condition{};charges[n]=Charge{};evasions[n]=Evasion{};
+        waves[n]=Wave{};condition[n]=Condition{};if(!heldGateShot(b,charges[n]))charges[n]=Charge{};
+        evasions[n]=Evasion{};
     }
     // Local cover and a verified gun are enough for a Spy, even when
     // this map has no recognized objectives or the graph isn't ready.
@@ -427,7 +678,7 @@ inline bool universal(bot_t* b){
         if(m.mode==Free && !planAmbush(b,m,ambush[n]))return false;
         return spyRun(b,m,ambush[n]);
     }
-    if(!ok)return false;
+    if(!ok)return chaseCorner(b);
     // The pause and failed-route counters at the end of a run belong to
     // the old objective. Reset once on a handoff, never on each tick.
     if(vulpine::profiles::handoffs() && ((!x.ordered && vulpine::profiles::map.advanced) || (!x.wasRunner && b->bot_has_flag))){
@@ -446,15 +697,24 @@ inline bool universal(bot_t* b){
         return jumpRun(b,m);
     }
     if(m.mode==SpyApproach || m.mode==SpyThrow || m.mode==SpyEscape)return spyRun(b,m,ambush[n]);
+    if(takingRoute(m.mode))return dockRoute(b,m);
     checkGateAssignment(b,m);
     if(m.mode==Plant && packs[n].gate){
         watch[n].live=false;x.rally=-1;
     }
     if(m.mode==Plant)return packRun(b,m);
+    if(m.mode==Free && (assemblyLine(b)||clearWorkshop(b)||chaseCorner(b)||openingFight(b)))return true;
     if(requested(b) && !b->bot_has_flag)return false;
     if(!b->bot_has_flag){m.routePicked=false;m.laneVia=m.laneExit=-1;m.tryLane=0;}
     m.goal=vulpine::profiles::map.destination(m.team);
     if(!b->bot_has_flag && spyFinish(b))return spyRunway(b,m);
+    // Give the descent a chance to repair its waypoint before asking
+    // whether there is a path to the distant cap from the old waypoint.
+    if(b->bot_has_flag && !b->nadePrimed && !b->sentryThrow.gun &&
+       BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)<0 &&
+       (m.mode==Tunnel || (m.mode==Free && v.origin.z< -300 && v.origin.x< -1250 &&
+         v.origin.x> -1540 && v.origin.y< -940 && v.origin.y> -1168)) &&
+       boreRoute(b,m))return true;
     if(b->bot_has_flag){
         if(!indexOK(m.goal) || !readyRoute(b,x,m.goal))return false;
         b->f_pause_time=0;
@@ -463,8 +723,33 @@ inline bool universal(bot_t* b){
     if(b->nadePrimed || BufferedJobIndex(b,JOB_AVOID_AREA_DAMAGE)>=0 ||
        BufferedJobIndex(b,JOB_GET_UNSTUCK)>=0 || BufferedJobIndex(b,JOB_PUSH_BUTTON)>=0 ||
        BufferedJobIndex(b,JOB_BIN_GRENADE)>=0 || BufferedJobIndex(b,JOB_USE_TELEPORT)>=0)return false;
-    if((vulpine::profiles::map.kind==vulpine::profiles::Assault || vulpine::profiles::relay()) && vulpine::profiles::map.attacker==0 &&
+    // Reserve the runway before ordinary objective, train and tunnel choices.
+    if(!m.team && m.mode==Free && (vulpine::profiles::map.kind==vulpine::profiles::Assault || vulpine::profiles::relay()) && vulpine::profiles::map.attacker==0 &&
        teamPlay(b,vulpine::profiles::map.home[0],m.goal)){m.assisting=true;return true;}
+    if(!m.team && !b->bot_has_flag && m.mode==Free && boostTeam.demo!=b &&
+       !assembling(b) && !recoveryOwner(b) && !specialist(b) && capGun(b,m.goal)){
+        if(v.playerclass==TFC_CLASS_SPY && planAmbush(b,m,ambush[n]))return spyRun(b,m,ambush[n]);
+        if(relieveCap(b,m.goal))return true;
+        // Leave the view and weapon controllers free to engage an exposed gun.
+        const auto* report=capGun(b,m.goal);
+        if(report && challengeGun(b,report->gun,report->point) &&
+           clear(v.origin+v.view_ofs,report->point))return false;
+    }
+    // A lethal crossfire gets a combat and flank decision before routine
+    // volunteer, regroup or objective orders can consume this frame.
+    if(m.mode==Free && !b->bot_has_flag && !specialist(b) && !b->current_team &&
+       v.playerclass!=TFC_CLASS_SPY && !assembling(b) && !recoveryOwner(b) &&
+       boostTeam.demo!=b && lethalLane(b))return false;
+    if(boreRoute(b,m))return true;
+    if(dockRoute(b,m))return true;
+    if(v.playerclass==TFC_CLASS_SPY && !b->bot_has_flag && !recoveryOwner(b) &&
+       planAmbush(b,m,ambush[n]))return spyRun(b,m,ambush[n]);
+    if(!b->bot_has_flag && boostTeam.demo!=b && m.team==vulpine::profiles::map.attacker && !specialist(b) &&
+       !assembling(b) && !b->enemy.ptr && !recoveryOwner(b)){
+        int pass=timedPassage(b,m.goal);
+        if(indexOK(pass) && go(b,pass))return true;
+    }
+    if(objectivePlay(b))return true;
     if(!b->bot_has_flag){
         // A reported gun can be the reason the rest of the team cannot
         // advance. Check the Spy's approach before a routine regroup.
@@ -492,7 +777,30 @@ inline bool universal(bot_t* b){
             if(b->bot_has_flag)m.retryCap=now+.04f;
             if(b->bot_has_flag && floorAt(b,wp(m.goal)) && POINT_CONTENTS(wp(m.goal)-Vector(0,0,29))==CONTENTS_EMPTY)
                 taken=directCap(b,m);
-            if(!taken)taken=shortcut(b,m);
+            if(!taken && !m.team && !b->bot_has_flag && blueAssault(m) &&
+               !specialist(b) && boostTeam.demo!=b && !recoveryOwner(b) &&
+               !assembling(b) && indexOK(m.goal) && !b->enemy.ptr && !b->sentryThrow.gun &&
+               !b->tossNade && !b->nadePrimed && !requested(b)){
+                // A teammate can enter the fight directly on the pad too.
+                // Keep every Blue explosive jump aimed at the live goal.
+                const auto start=standing(v),end=wp(m.goal);
+                Vector direction=end-start;direction.z=0;
+                const float distance=direction.Length2D();
+                const bool rocket=v.playerclass==TFC_CLASS_SOLDIER;
+                const bool conc=v.playerclass==TFC_CLASS_MEDIC || v.playerclass==TFC_CLASS_SCOUT;
+                const auto type=rocket?Rocket:conc?HandConc:HandFrag;
+                if(distance>=(rocket?280:450) && distance<=(rocket?finalRocketRange:870.f) &&
+                   DotProduct(v.velocity,direction.Normalize())>runningSpeed(b)*.58f &&
+                   (rocket || (bot_use_grenades && b->grenades[conc?SecondaryGrenade:PrimaryGrenade]>0 &&
+                     (!capGun(b,m.goal) || behindCover(b,start)))) &&
+                   durable(b,type) && !boostBlocked(b,start) && dryStep(b,end)){
+                    float peak=capArc(b,start,end,type);
+                    if(peak>0 && take(b,m,b->current_wp,m.goal,type,peak,true)){
+                        m.stride=!rocket;taken=true;
+                    }
+                }
+            }
+            if(!taken && m.team)taken=shortcut(b,m);
             if(taken)return jumpRun(b,m);
         }
     }

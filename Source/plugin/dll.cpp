@@ -1,4 +1,6 @@
-// Modified for Vulpine 1.0.1, 2026-12-20. Automatic navigation for maps without waypoint files.
+// Modified for Vulpine on 2026-12-25.
+// Modified for Vulpine on 2026-12-24.
+// Modified for Vulpine 1.0.2, 2026-12-24. Automatic navigation for maps without waypoint files.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 //
@@ -58,6 +60,8 @@
 enum class Menu : unsigned char { MENU_NONE = 0, MENU_1, MENU_2, MENU_3, MENU_4, MENU_5, MENU_6, MENU_7 };
 
 cvar_t foxbot = { "foxbot", "1.0-beta3", FCVAR_SERVER | FCVAR_UNLOGGED, 0, nullptr };
+cvar_t vulpine_launch_memory = { "vulpine_launch_memory", "1", FCVAR_UNLOGGED, 1, nullptr };
+cvar_t vulpine_jump_log = { "vulpine_jump_log", "0", FCVAR_UNLOGGED, 0, nullptr };
 cvar_t enable_foxbot = { "enable_foxbot", "1", FCVAR_SERVER | FCVAR_UNLOGGED, 0, nullptr };
 cvar_t sv_bot = { "bot", "", 0, 0, nullptr };
 
@@ -668,6 +672,8 @@ void GameDLLInit() {
 	CVAR_REGISTER(&foxbot);
 	CVAR_REGISTER(&sv_bot);
 	CVAR_REGISTER(&enable_foxbot);
+	CVAR_REGISTER(&vulpine_jump_log);
+	CVAR_REGISTER(&vulpine_launch_memory);
 
 	for (edict_t *&client : clients)
 		client = nullptr;
@@ -2621,6 +2627,7 @@ void StartFrame() { // v7 last frame timing
       }
 		count = 0;
 		UpdateFlagCarrierList(); // need to do this once per frame
+		VulpineSampleLaunchInput();
 		// bots[] has MAX_BOTS entries even if a game DLL reports a larger limit.
 		const int bot_slot_limit = std::min(gpGlobals->maxClients, MAX_BOTS);
 		for (bot_index = 0; bot_index < bot_slot_limit; bot_index++) {
@@ -5832,7 +5839,7 @@ static void DisplayBotInfo() {
 		/*	sprintf(msg,"--* foxbot v%d.%d build# %d *--\n",
 							 VER_MAJOR,VER_MINOR,VER_BUILD);*/
 
-		snprintf(msg, sizeof(msg), "Vulpine 1.0.1\n");
+		snprintf(msg, sizeof(msg), "Vulpine 1.0.2\n");
 		puts(msg);
 
 		strncat(msg2, msg, 511 - strlen(msg2));
@@ -5927,7 +5934,7 @@ static void DisplayBotInfo() {
 		/*	sprintf(msg,"--* foxbot v%d.%d build# %d *--\n",
 							 VER_MAJOR,VER_MINOR,VER_BUILD);*/
 
-		snprintf(msg, sizeof(msg), "Vulpine 1.0.1\n");
+		snprintf(msg, sizeof(msg), "Vulpine 1.0.2\n");
 		ALERT(at_console, "%s", msg);
 		strncat(msg2, msg, 511 - strlen(msg2));
 		snprintf(msg, sizeof(msg), "\n--Vulpine info--\n");

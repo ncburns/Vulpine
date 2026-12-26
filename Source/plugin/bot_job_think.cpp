@@ -234,6 +234,7 @@ job_struct* InitialiseNewJob(const bot_t* pBot, const int newJobType) {
 	newJob.waypointTwo = -1;
 	newJob.player = nullptr;
 	newJob.object = nullptr;
+	newJob.padSerial = 0;
 	newJob.message[0] = '\0';
 
 	return &newJob;
@@ -308,6 +309,7 @@ bool SubmitNewJob(bot_t* pBot, const int newJobType, job_struct* newJob) {
 		pBot->job[worstJobFound].priority = newJob->priority;
 		pBot->job[worstJobFound].player = newJob->player;
 		pBot->job[worstJobFound].object = newJob->object;
+		pBot->job[worstJobFound].padSerial = newJob->padSerial;
 		pBot->job[worstJobFound].origin = newJob->origin;
 		pBot->job[worstJobFound].waypoint = newJob->waypoint;
 		pBot->job[worstJobFound].waypointTwo = newJob->waypointTwo;
@@ -392,6 +394,7 @@ void BotRunJobs(bot_t* pBot) {
 		}
 	}
 
+    if(vulpine::ai::idleService(pBot,pBot->jobType[pBot->currentJob]))return;
     if(VulpineAdvanceAfterAssessment(pBot))return;
 
 	// abort if no jobs were found in the buffer
@@ -439,10 +442,11 @@ void BotJobThink(bot_t* pBot) {
     }
     // A staged attack can connect its spawn on the opening metal run.
     if(pBot->f_periodicAlert1<=pBot->f_think_time &&
-       (((VulpineAutomatic() || vulpine::ai::fieldBuilder(pBot)) && vulpine::ai::liveGun(pBot)) ||
+       (((vulpine::profiles::active(pBot) || vulpine::ai::fieldBuilder(pBot)) && vulpine::ai::liveGun(pBot)) ||
         (bot_can_build_teleporter && !pBot->has_sentry && vulpine::ai::attackLink(pBot))) &&
        vulpine::ai::queueDevice(pBot,bot_can_build_teleporter))return;
-    if((vulpine::ai::urgentRepair(pBot) || vulpine::ai::upgrading(pBot) || vulpine::ai::guardGun(pBot)) && vulpine::ai::indexOK(pBot->current_wp) &&
+    if((vulpine::ai::urgentRepair(pBot) || vulpine::ai::upgrading(pBot) || vulpine::ai::guardGun(pBot) ||
+        (vulpine::profiles::active(pBot) && vulpine::ai::liveGun(pBot)) || vulpine::ai::finishedNest(pBot)) && vulpine::ai::indexOK(pBot->current_wp) &&
        !pBot->nadePrimed && !(vulpine::ai::buildingHere(pBot) && pBot->job[pBot->currentJob].phase>0)){
         // Re-evaluate both halves of the metal run together. A partial
         // pickup must not cause a trip back with too little for an upgrade.
@@ -464,7 +468,7 @@ void BotJobThink(bot_t* pBot) {
            VulpineRefill(pBot->job[queued].waypoint,pBot->current_team)<0 &&
            !vulpine::ai::stagePost(pBot,pBot->job[queued].waypoint)){
             int gate=vulpine::ai::stagedGateSite(pBot);
-            if(gate>=0){
+            if(gate>=0 && !vulpine::ai::retiredWorkshop(pBot,gate)){
                 pBot->job[queued].waypoint=gate;pBot->job[queued].priority=798;
                 pBot->branch_waypoint=-1;
             }
@@ -818,6 +822,18 @@ void BotEngineerThink(bot_t *pBot) {
             newJob->waypoint = vulpine::ai::sentry(pBot).id;
          } else if(vulpine::profiles::active(pBot)){
             newJob->waypoint=vulpine::ai::authored(pBot,W_FL_TFC_SENTRY);
+         } else if(VulpineAutomatic()){
+            // A generated inter-spawn graph can lack a named objective.
+            // Still honor team-specific posts and nearby reservations.
+            newJob->waypoint=-1;
+            int available=0;
+            for(int id=0;id<num_waypoints;++id){
+               if(!(waypoints[id].flags&W_FL_TFC_SENTRY) || !VulpinePost(id,pBot->current_team) ||
+                  !WaypointAvailable(id,pBot->current_team) ||
+                  !vulpine::ai::route(pBot->current_wp,id,pBot->current_team) ||
+                  vulpine::ai::reserved(pBot,id))continue;
+               if(random_long(1,++available)==1)newJob->waypoint=id;
+            }
          } else {
             newJob->waypoint = WaypointFindRandomGoal(pBot->current_wp, pBot->current_team, W_FL_TFC_SENTRY);
             if (newJob->waypoint == -1)

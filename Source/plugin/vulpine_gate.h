@@ -28,20 +28,97 @@ inline edict_t* nearBuild(const bot_t* b,const char* type,Vector point,bool ours
     }
     return nullptr;
 }
+// The pedestal keeps its original yaw. Controller 0 sweeps around
+// zero until rotated, then around 128. Wait for the idle sweep to settle
+// before deciding whether an interrupted build missed the outward turn.
+inline void checkSpawnBearing(bot_t* b){
+    if(VulpineAutomatic() || !b->has_sentry || b->current_team!=1 || !b->pEdict || b->pEdict->free ||
+       b->pEdict->v.health<=0 || b->pEdict->v.deadflag!=DEAD_NO)return;
+    auto& h=recentBuilds[b-bots];
+    if(!h.gun || h.gate || h.bearingChecked || h.lost || h.gun!=b->sentry_edict ||
+       !indexOK(h.goal) || !indexOK(h.latest) || h.latest!=b->sentryWaypoint ||
+       h.graph!=vulpineGraphRevision || h.owner!=b->pEdict || h.serial!=b->pEdict->serialnumber)return;
+    const float now=b->f_think_time,age=now-h.built;
+    if(age<6.f)return;
+    const auto& gun=*h.gun;
+    if(age>23.f || gun.free || gun.serialnumber!=h.gunSerial || gun.v.health<=0 ||
+       gun.v.flags&FL_KILLME || (gun.v.team && gun.v.team!=2) ||
+       (waypoints[h.goal].origin-Vector(2368,1696,-146)).Length()>70 ||
+       std::strcmp(STRING(gpGlobals->mapname),"dustbowl")){
+        h.bearingChecked=true;return;
+    }
+    // These three perches all look north out of the spawn-side pocket.
+    // The lower one already looks out with no rotation. Match geometry
+    // instead of applying another turn to every gun near the cap.
+    const Vector p=gun.v.origin;
+    if((p-Vector(1709,1231,21)).Length()>52 && (p-Vector(1626,1422,21)).Length()>52 &&
+       (p-Vector(1751,1322,-171)).Length()>52){h.bearingChecked=true;return;}
+    if(gun.v.enemy || gun.v.sequence!=2){h.reversedSince=0;return;}
+    const float angle=gun.v.angles.y+float(gun.v.controller[0])*(360.f/256.f);
+    const float north=std::sin(angle*.01745329252f);
+    if(north>.28f){h.bearingChecked=true;return;}
+    if(north>-.32f){h.reversedSince=0;return;}
+    if(!h.reversedSince){h.reversedSince=now;return;}
+    if(now-h.reversedSince<.55f || (b->pEdict->v.origin-p).Length()>128.f ||
+       !liveGun(b) || !clear(b->pEdict->v.origin,p))return;
+    h.bearingChecked=true;
+    FakeClientCommand(b->pEdict,"rotatesentry180",nullptr,nullptr);
+    b->SGRotated=true;
+}
 // Check on every live think, including during a refill. Upgrades and
 // resupply do not restart the timer or issue a second turn.
 inline void rotateGateGun(bot_t* b){
+    checkSpawnBearing(b);
     if(!b->has_sentry || b->SGRotated || !b->pEdict || b->pEdict->free ||
        b->pEdict->v.deadflag!=DEAD_NO || b->pEdict->v.health<=0 || !gateDuty(b))return;
     auto& h=recentBuilds[b-bots];
     if(h.turned)return;
+    if(currentDefence(b) && opening.authored){
+        if(!(waypoints[h.latest].flags&W_FL_TFC_SENTRY_180)){h.turned=true;return;}
+    }
     const int stage=usesDamLayout()?stageIndex():padIndex(defendedPad(b));
-    if(!gateTime::ready(stage,b->f_think_time))return;
+    // Inferred gate stations project the base toward the visible exit.
+    // Finish that turn while the builder is still beside the new gun.
+    if(!VulpineAutomatic() && !(currentDefence(b) && opening.authored) &&
+       !gateTime::ready(stage,b->f_think_time))return;
     auto* owner=h.gun->v.owner;
     if(owner && owner!=b->pEdict && (owner->free || owner->v.owner!=b->pEdict))return;
     if(h.gun->v.team && h.gun->v.team!=b->current_team+1)return;
     h.turned=true;b->SGRotated=true;
     FakeClientCommand(b->pEdict,"rotatesentry180",nullptr,nullptr);
+}
+inline void claimSentry(bot_t* b,edict_t* gun,int id){
+    pendingSentries[b-bots]={};
+    b->sentry_edict=gun;b->has_sentry=true;b->sentryWaypoint=id;rememberBuild(b,id);
+    b->SGRotated=false;
+    if(gateDuty(b))rotateGateGun(b);
+    else if(turnSentry(b,id)){
+        FakeClientCommand(b->pEdict,"rotatesentry180",nullptr,nullptr);
+        b->SGRotated=true;
+    }
+}
+// A five-second build may finish as a job is replaced or reset. Check
+// the resulting entity before the next decision, including after the
+// metal debit. A team announcement or a nearby teammate's gun is never
+// sufficient. The station was verified empty before issuing the command.
+inline void reconcileSentry(bot_t* b){
+    auto& p=pendingSentries[b-bots];
+    if(!p.player)return;
+    const auto now=b->f_think_time;
+    if(b->has_sentry || p.player!=b->pEdict || p.serial!=p.player->serialnumber ||
+       p.team!=b->current_team || p.graph!=vulpineGraphRevision || p.spawn!=b->last_spawn_time ||
+       p.player->v.playerclass!=TFC_CLASS_ENGINEER || p.player->v.health<=0 || now<p.sent ||
+       now-p.sent>10.f || !indexOK(p.id) || !WaypointAvailable(p.id,p.team)){p={};return;}
+    if(!p.finished && (now-p.sent<3.5f || p.stock-metal(b)<125))return;
+    auto* gun=nearBuild(b,"building_sentrygun",p.base,true);
+    if(!gun || gun->v.health<=0 || (gun->v.origin-p.base).Length2D()>26.f)return;
+    int color=BotTeamColorCheck(gun);
+    if(color>=0 && color!=p.team)return;
+    for(const auto& other:bots)if(&other!=b && other.is_used && other.has_sentry && other.sentry_edict==gun)return;
+    const int id=p.id;
+    claimSentry(b,gun,id);
+    windows[b-bots]={};builds[b-bots]={};
+    b->branch_waypoint=-1;b->goto_wp=id;
 }
 // Recheck at the actual projected base. Brush doors, neighbouring
 // buildings, and lateral retries can invalidate a static firing lane.
@@ -52,8 +129,12 @@ inline bool coversObjective(const bot_t* b,int id,Vector base,Vector buildDir){
     Vector to=waypoints[goal].origin-base;
     const float range=to.Length();
     if(range<115 || range>740 || (base-waypoints[bag].origin).Length()<52)return false;
+    // Keep the pad visible for resupply posts, but cover the incoming
+    // route even when it lies on the opposite side of the pedestal.
+    const int lane=redLane(b,id);
+    if(lane)to=waypoints[std::abs(lane)-1].origin-base;
     to.z=buildDir.z=0;
-    const auto forward=buildDir.Normalize()*((waypoints[id].flags&W_FL_TFC_SENTRY_180)?1.f:-1.f);
+    const auto forward=buildDir.Normalize()*(turnSentry(b,id)?1.f:-1.f);
     if(DotProduct(to.Normalize(),forward)<.90f)return false;
     const Vector edge(-32*forward.y,32*forward.x,0);
     const Vector eye=base+Vector(0,0,5),target=waypoints[goal].origin;
@@ -67,6 +148,9 @@ inline int buildWindow(bot_t* b,job_struct& j){
     const bool general=vulpine::profiles::active(b);
     const int cost=sentryBudget(b);
     const auto* room=stagePost(b,id);
+    if(b->has_sentry)return JOB_TERMINATED;
+    if(!j.phase && !room && VulpineAutomatic() && !VulpinePost(id,b->current_team))return JOB_TERMINATED;
+    if(!j.phase && retiredWorkshop(b,id))return JOB_TERMINATED;
     // A late arrival may have spent the entire setup phase getting
     // metal. Release a distant opening job when the gate is up. Never
     // interrupt the final alignment, the build, or an existing gun.
@@ -143,6 +227,9 @@ inline int buildWindow(bot_t* b,job_struct& j){
         if(tr.fStartSolid || tr.fAllSolid || tr.flFraction<1 || !floorAt(b,g.expected) ||
            nearBuild(b,"building_sentrygun",g.expected,false) ||
            nearBuild(b,"building_sentrygun_base",g.expected,false))return next();
+        if(gunSpaceTaken(b,g.expected))return next();
+        const int lane=room?0:redLane(b,id);
+        if(lane && !clear(g.expected+Vector(0,0,8),waypoints[std::abs(lane)-1].origin+Vector(0,0,8)))return next();
         const bool spill=!general && id==638;
         if(spill || (general && (!room || VulpineAutomatic()))){
             if(!spill && !room && VulpineRefill(id,b->current_team)>=0 &&
@@ -167,6 +254,8 @@ inline int buildWindow(bot_t* b,job_struct& j){
         g.sent=now;g.repeated=false;g.stock=metal(b);
         j.phase=1;j.phase_timer=now+1.5f;
         expectBuild(b,2);
+        pendingSentries[b-bots]={b->pEdict,b->pEdict->serialnumber,b->current_team,id,g.stock,
+            vulpineGraphRevision,b->last_spawn_time,now,g.expected,false};
         FakeClientCommand(b->pEdict,"build","2",nullptr);
         return JOB_UNDERWAY;
     }
@@ -178,14 +267,7 @@ inline int buildWindow(bot_t* b,job_struct& j){
         BotSetFacing(b,v.origin+v.view_ofs+spillwayAim()*64.f);
     auto* gun=nearBuild(b,"building_sentrygun",g.expected,true);
     if(gun && gun->v.health>0){
-        b->sentry_edict=gun;b->has_sentry=true;b->sentryWaypoint=id;rememberBuild(b,id);
-        b->SGRotated=false;
-        // Ordinary authored sites retain their immediate rotation.
-        if(gateDuty(b))rotateGateGun(b);
-        else if(waypoints[id].flags&W_FL_TFC_SENTRY_180){
-            FakeClientCommand(b->pEdict,"rotatesentry180",nullptr,nullptr);
-            b->SGRotated=true;
-        }
+        claimSentry(b,gun,id);
         g={};builds[b-bots]={};
         return JOB_TERMINATED;
     }
@@ -208,6 +290,7 @@ inline int buildWindow(bot_t* b,job_struct& j){
     if(j.phase==1 && !g.repeated && now-g.sent>(settleAgain?.16f:.53f) && now<j.phase_timer &&
        metal(b)>=cost && metal(b)==g.stock && (v.flags&FL_ONGROUND) &&
        !nearBuild(b,"building_sentrygun_base",g.expected,false)){
+        if(gunSpaceTaken(b,g.expected))return next();
         Vector dir=g.expected-v.origin;dir.z=0;
         BotSetFacing(b,v.origin+v.view_ofs+dir);
         if(!(v.flags&FL_DUCKING) && v.velocity.Length2D()<(settleAgain?3.f:15.f) &&

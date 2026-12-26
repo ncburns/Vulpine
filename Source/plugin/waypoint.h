@@ -210,8 +210,12 @@ void VulpineScored(const char* target);
 bool VulpineRelayMarker(int id,int team);
 bool VulpinePastPost(int id,int team);
 bool VulpinePost(int id,int team);
+int VulpineInbound(int id);
+int VulpineThreeCapPhase();
 int VulpineRefill(int post,int team);
 bool VulpineHazard(const Vector& feet);
+#define VULPINE_DRY_BANKS 1
+bool VulpineBasin(const Vector& feet,float radius,float depth,float& surface,bool water=false);
 bool VulpineSpawnRoom(const Vector& stand);
 int VulpineCross(int from,int to);
 void VulpineSpawn(int team,const Vector& here);

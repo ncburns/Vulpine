@@ -276,11 +276,16 @@ static Relay relayPlan(const Space& s) {
     if(int(legs.size())!=count)return {};
     return legs;
 }
-Relay readRelay(const Byte* data,size_t bytes,SpawnRooms* rooms,Switches* switches) {
+Relay readRelay(const Byte* data,size_t bytes,SpawnRooms* rooms,Switches* switches,std::vector<Hazard>* liquids,std::vector<Hazard>* banks) {
     Space s;
     if(rooms)*rooms={};
     if(switches)switches->clear();
+    if(liquids)liquids->clear();
+    if(banks)banks->clear();
     if(!s.parse(data,bytes))return {};
+    if(liquids)for(const auto& box:s.acids)liquids->push_back({box.lo,box.hi});
+    if(banks && s.water.size()<=256)
+        for(const auto& box:s.water)banks->push_back({box.lo,box.hi});
     if(rooms)*rooms=spawnRooms(s);
     if(switches)*switches=std::move(s.switches);
     return relayPlan(s);

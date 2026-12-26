@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Opt-in entity collision in front of the world trace. Compare the actual
 // ray against the box, never return an unconditional hit on a sightline.
-static edict_t* boxGun=nullptr;
+static edict_t *boxGun=nullptr,*secondGun=nullptr;
 static edict_t* closedBrush=nullptr;
 void UTIL_TraceLine(const Vector& a,const Vector& b,IGNORE_MONSTERS mode,edict_t* ignore,TraceResult* tr){
     traceWorld58(a,b,mode,ignore,tr);
@@ -26,5 +26,5 @@ void UTIL_TraceLine(const Vector& a,const Vector& b,IGNORE_MONSTERS mode,edict_t
         }
     };
     if(closedBrush && closedBrush->v.solid==SOLID_BSP)traceBox(closedBrush);
-    if(mode!=ignore_monsters)traceBox(boxGun);
+    if(mode!=ignore_monsters){traceBox(boxGun);traceBox(secondGun);}
 }

@@ -1,8 +1,19 @@
+// Modified for Vulpine on 2026-12-24.
 // Modified for Vulpine on 2026-12-19.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Real map geometry and graph, synthetic game responses.
 #include "engineering56.inc"
         {
+            for(float dt:{.016f,.05f,.10f,.16f,.25f}){
+                Vector distance(58,-40,0),speed(-95,60,0);
+                for(int k=0;k<90 && distance.Length2D()>6;k++){
+                    speed=buildApproach(distance,speed,dt,225);
+                    auto after=distance-speed*dt;
+                    check(DotProduct(after,distance)>0,"placement correction must not overshoot");
+                    distance=after;
+                }
+                check(distance.Length2D()<=6,"arrive in build range at variable intervals");
+            }
             setup(TFC_CLASS_ENGINEER,room,1);
             b.jobType[0]=JOB_BUILD_SENTRY;b.currentJob=0;
             b.m_rgAmmo[3]=200;weapon_defs[TF_WEAPON_SPANNER].iAmmo1=3;
@@ -66,9 +77,23 @@
             if(stage==2)engine.v.owner=&base;
             gateTime::beginMap(VULPINE_DAM_MAP);
             gateTime::think(stage==0?"gate_1_mm":stage==1?"cap1":"cap2",b.f_think_time-7);
+            auto interrupted=pendingSentries[0];
             check(buildWindow(&b,gate)==JOB_TERMINATED && b.sentry_edict==&engine && b.has_sentry &&
                  b.sentryWaypoint==room && command.empty(),"hold completed gate gun with or without observing the base");
             check(gateDuty(&b),"Dam gate assignment survives build");
+            // Replay a real interruption. The scheduler has lost the
+            // old job, the entity and the private receipt still exist.
+            check(interrupted.player==b.pEdict,"request recorded before server confirmation");
+            pendingSentries[0]=interrupted;b.has_sentry=false;b.sentry_edict=nullptr;b.sentryWaypoint=-1;
+            constructionReply("#Sentry_built");
+            check(!pendingSentries[0].finished,"team announcement is not personal proof");
+            constructionReply("#Sentry_finish");
+            auto* actual=engine.v.owner;edict_t wrong{};wrong.v.flags=FL_CLIENT;
+            engine.v.owner=&wrong;reconcileSentry(&b);
+            check(!b.has_sentry && pendingSentries[0].finished,"reject a different engineer's sentry");
+            engine.v.owner=actual;reconcileSentry(&b);
+            check(b.has_sentry && b.sentry_edict==&engine && b.sentryWaypoint==room &&
+                  !pendingSentries[0].player,"recover interrupted window construction exactly once");
             b.f_think_time+=42.99f;rotateGateGun(&b);check(command.empty(),"Dam hold until ten");
             b.f_think_time+=.02f;rotateGateGun(&b);
             check(command=="rotatesentry180","Dam ten second gate turn");
@@ -231,6 +256,17 @@
                     if(!started || m.land!=capID)std::cerr<<"stage, lane, class, at, land "<<stage<<" "<<via<<" "<<cls<<" "<<b.current_wp<<" "<<m.land<<"\n";
                     check(started && m.land==capID && m.carrying,"commit the boost to the cap along each approach");
                     if(cls==TFC_CLASS_SOLDIER){
+                        // A stationary carrier needs a few strides on long launches.
+                        // Supply run-up velocity as the fixture has no player physics.
+                        if(m.mode==RunUp){
+                            check(m.boost==Rocket && !(v.button&(IN_ATTACK|IN_JUMP)) &&
+                                (wp(capID)-v.origin).Length2D()>455.f &&
+                                std::hypot(b.f_move_speed,b.f_side_speed)>180.f,
+                                "accelerate along the clear long rocket runway");
+                            Vector to=wp(capID)-v.origin;to.z=0;
+                            v.velocity=to.Normalize()*v.maxspeed;
+                            b.f_think_time+=.04f;v.button=0;drive(&b);
+                        }
                         check(m.mode==Air && m.boost==Rocket && (v.button&IN_JUMP),"carrier launch from live approach");
                         b.f_think_time+=.02f;v.flags=0;v.velocity.z=240;v.button=0;
                         drive(&b);

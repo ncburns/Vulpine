@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-25.
 // Modified for Vulpine on 2026-12-19.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
@@ -44,6 +45,7 @@ constexpr int NADEVELOCITY = 650; // DrEvil #define
 #include "bot_experience.h"
 #include "bot_visibility.h"
 #include "vulpine_tactics.h"
+#include "vulpine_rockets.h"
 
 extern WAYPOINT waypoints[MAX_WAYPOINTS];
 extern int num_waypoints; // number of waypoints currently in map
@@ -96,7 +98,7 @@ static bool BotSpyDetectCheck(bot_t* pBot, edict_t* pNewEnemy);
 static void BotSGSpotted(bot_t* pBot, edict_t* sg);
 static bool BotPrimeGrenade(bot_t* pBot, int slot, unsigned char nadeType, unsigned short reserve);
 static bool BotClearShotCheck(bot_t* pBot);
-static Vector BotBodyTarget(const edict_t* pBotEnemy, bot_t* pBot);
+static Vector BotBodyTarget(const edict_t* pBotEnemy, bot_t* pBot, bool& clear);
 static int BotLeadTarget(const edict_t* pBotEnemy, const bot_t* pBot, int projSpeed, float& d_x, float& d_y, float& d_z);
 
 typedef struct {
@@ -1274,14 +1276,19 @@ static bool BotClearShotCheck(bot_t *pBot) {
 
    // trace a line out directly in front of the bot (it would probably
    // help if this matched the minimum safe range of the RPG launcher)
-   const Vector endpoint = pBot->pEdict->v.origin + gpGlobals->v_forward * 180;
+   // The old end point was 28 units below the view ray. It falsely
+   // rejected low shots on unobstructed, level ground.
+   const bool playerRPG=vulpine::ai::soldierOpponent(pBot,pBot->enemy.ptr);
+   Vector start=GetGunPosition(pBot->pEdict);
+   if(playerRPG)start=start+vulpine::ai::launcherOffset(gpGlobals->v_forward);
+   const Vector endpoint=(playerRPG?start:pBot->pEdict->v.origin)+gpGlobals->v_forward*180.f;
 
    // un-comment the WaypointDrawBeam call below if you want to see this
    // function in action
    //	WaypointDrawBeam(INDEXENT(1), pBot->pEdict->v.origin + pBot->pEdict->v.view_ofs,
    //		endpoint, 10, 2, 250, 150, 150, 200, 10);
 
-   UTIL_TraceLine(pBot->pEdict->v.origin + pBot->pEdict->v.view_ofs, endpoint, dont_ignore_monsters, pBot->pEdict->v.pContainingEntity, &tr);
+   UTIL_TraceLine(start, endpoint, dont_ignore_monsters, pBot->pEdict, &tr);
 
    // report false if the trace has hit something, and remember when
    // it happened
@@ -1296,8 +1303,12 @@ static bool BotClearShotCheck(bot_t *pBot) {
 
 // This function initiates the process of firing the bots weapon at an enemy.
 void BotShootAtEnemy(bot_t *pBot) {
-   // aim for the head and/or body
-   Vector v_enemy = BotBodyTarget(pBot->enemy.ptr, pBot) - GetGunPosition(pBot->pEdict);
+   const bool soldier=vulpine::ai::soldierOpponent(pBot,pBot->enemy.ptr) ||
+       (pBot->pEdict->v.playerclass==TFC_CLASS_SOLDIER && vulpine::ai::hostileGun(pBot,pBot->enemy.ptr));
+   const bool rocket=soldier && pBot->current_weapon.iId==TF_WEAPON_RPG && !pBot->tossNade;
+   bool clear=true;
+   const Vector aim=BotBodyTarget(pBot->enemy.ptr,pBot,clear);
+   Vector v_enemy=aim-GetGunPosition(pBot->pEdict);
 
    // how far away is the enemy scum?
    const float f_distance = v_enemy.Length();
@@ -1411,7 +1422,12 @@ void BotShootAtEnemy(bot_t *pBot) {
    }
 
    // if the bots aim is currently too bad, postpone pulling the trigger
-   if (f_distance > 200.0f) {
+   if (rocket) {
+      // Check the intended lead and pitch, not the current torso bearing.
+      // Still allow a switch to the shotgun inside the splash buffer.
+      if ((pBot->enemy.ptr->v.origin-pBot->pEdict->v.origin).Length2D()>=vulpine::ai::rocketBuffer &&
+          (!clear || !vulpine::ai::rocketAligned(pBot,aim))) return;
+   } else if (f_distance > 200.0f) {
       const float aim_diff = BotViewAngleDiff(pBot->enemy.ptr->v.origin, pBot->pEdict);
       if (aim_diff < 0.95f) {
          //	char msg[80]; //DebugMessageOfDoom!
@@ -1458,8 +1474,13 @@ void BotShootAtEnemy(bot_t *pBot) {
 }
 
 // This function handles the aiming of whatever weapon a bot is holding.
-static Vector BotBodyTarget(const edict_t *pBotEnemy, bot_t *pBot) {
+static Vector BotBodyTarget(const edict_t *pBotEnemy, bot_t *pBot, bool& clear) {
    Vector target;
+   if(!pBot->tossNade && pBot->current_weapon.iId==TF_WEAPON_RPG &&
+      pBot->pEdict->v.playerclass==TFC_CLASS_SOLDIER && vulpine::ai::hostileGun(pBot,pBotEnemy)){
+       clear=vulpine::ai::gunRocketAim(pBot,pBotEnemy,GetGunPosition(pBot->pEdict),target);
+       return clear?target:pBotEnemy->v.origin;
+   }
    if(!pBot->tossNade && pBot->current_weapon.iId!=TF_WEAPON_GL &&
       pBot->current_weapon.iId!=TF_WEAPON_PL && vulpine::ai::gunSpot(pBot,pBotEnemy,target))return target;
    const float f_distance = pBot->enemy.f_seenDistance;
@@ -1548,6 +1569,13 @@ static Vector BotBodyTarget(const edict_t *pBotEnemy, bot_t *pBot) {
             break;
          }
       }
+   }
+
+   if (!pBot->tossNade && pBot->current_weapon.iId == TF_WEAPON_RPG &&
+       vulpine::ai::soldierOpponent(pBot,pBotEnemy)) {
+      const auto shot=vulpine::ai::soldierShot(pBot,pBotEnemy,pBot->aimDrift);
+      clear=shot.clear;
+      return shot.aim;
    }
 
    // use aimDrift as the starting point for further aim calculations
@@ -1656,7 +1684,8 @@ bool BotFireWeapon(const Vector &v_enemy, bot_t *pBot, const int weapon_choice) 
 
    // nobody documented this bit of code ;-(
    // diff and ang should be as floats to prevent aimbot? [APG]RoboCop[CL]
-   if (pBot->current_weapon.iId == TF_WEAPON_RPG || pBot->current_weapon.iId == TF_WEAPON_IC || pBot->current_weapon.iId == TF_WEAPON_GL) {
+   if ((pBot->current_weapon.iId == TF_WEAPON_RPG && !vulpine::ai::soldierOpponent(pBot,pBot->enemy.ptr)) ||
+       pBot->current_weapon.iId == TF_WEAPON_IC || pBot->current_weapon.iId == TF_WEAPON_GL) {
       double diff = pEdict->v.v_angle.y; //-pEdict->v.ideal_yaw;
 
       if (diff < -180.0)
@@ -1855,6 +1884,13 @@ bool BotFireWeapon(const Vector &v_enemy, bot_t *pBot, const int weapon_choice) 
             continue;
          }
 
+         const bool soldierRocket=pSelect[select_index].iId==TF_WEAPON_RPG &&
+             (vulpine::ai::soldierOpponent(pBot,pBot->enemy.ptr) ||
+              (pEdict->v.playerclass==TFC_CLASS_SOLDIER && vulpine::ai::hostileGun(pBot,pBot->enemy.ptr)));
+         if (soldierRocket && (pBot->enemy.ptr->v.origin-pEdict->v.origin).Length2D()<vulpine::ai::rocketBuffer) {
+            ++select_index;
+            continue;
+         }
          /* check if the bots too close to an obstacle with an explosive
                      weapon such as the RPG launcher */
          if ((pSelect[select_index].iId == TF_WEAPON_RPG
@@ -1899,8 +1935,13 @@ bool BotFireWeapon(const Vector &v_enemy, bot_t *pBot, const int weapon_choice) 
          }
 
          // select this weapon if it isn't already selected
-         if (pBot->current_weapon.iId != iId)
+         if (pBot->current_weapon.iId != iId) {
+            const bool leavingLauncher=pBot->current_weapon.iId==TF_WEAPON_RPG &&
+                vulpine::ai::soldierOpponent(pBot,pBot->enemy.ptr);
             UTIL_SelectItem(pEdict, pSelect[select_index].weapon_name);
+            // Recalculate for the actual weapon before pressing attack.
+            if (soldierRocket || leavingLauncher) return false;
+         }
 
          if (pDelay[select_index].iId != iId) {
             char msg[80];

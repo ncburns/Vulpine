@@ -92,10 +92,17 @@ static void vulpineStageTests(){
         check(!needsMetal(&b),"enemy wave cancels optional refill");
         b.enemy.ptr=nullptr;b.f_support_request_time=b.f_think_time+5;b.support_requester_index=2;
         job_struct help{};help.player=&other;help.f_bufferedTime=b.f_think_time;
-        check(assess_JobBuffAlly(&b,help)==785,"human call over normal upkeep");
+        // A quiet owner can help within wrench reach of the post. A
+        // call across the yard no longer pulls the owner off the gun.
+        const Vector original=v.origin;
+        other.v.origin=gun.v.origin+Vector(210,0,0);
+        check(assess_JobBuffAlly(&b,help)==PRIORITY_NONE,"stay posted on distant call");
+        v.origin=gun.v.origin+Vector(44,0,0);
+        other.v.origin=v.origin+Vector(0,40,0);
+        check(assess_JobBuffAlly(&b,help)==785,"nearby human call over normal upkeep");
         gun.v.health-=4;observeWave(&b);
         check(assess_JobBuffAlly(&b,help)==PRIORITY_NONE && urgentRepair(&b),"gun damage before optional armor");
-        gun.v.health=170;
+        v.origin=original;gun.v.health=170;
         auto rear=rearOfGun(&b,gun.v.origin);
         check(DotProduct(rear,room==638?spillwayAim()*(-1.f):(wp(room)-gun.v.origin).Normalize())>.98f,"gate gun rear");
         v.origin=gun.v.origin+rear*42;b.f_move_speed=b.f_side_speed=0;

@@ -239,8 +239,8 @@ static void exercise(const char *name, const char *level, const char *authored) 
     // The previous cache could omit a whole course when just one stop failed.
     // Ensure the game rebuilds it after an in-place DLL update.
     auto previous=before;
-    assert(previous.size()>32 && previous[4]==8);
-    previous[4]=7;
+    assert(previous.size()>32 && previous[4]==9);
+    previous[4]=8;
     uint32_t sum=2166136261u;
     for(size_t i=0;i<previous.size()-4;++i)sum=(sum^previous[i])*16777619u;
     std::memcpy(previous.data()+previous.size()-4,&sum,sizeof(sum));
@@ -322,9 +322,19 @@ static void continuous(const char* file){
     std::cout<<"Continuous flag relay, cached navigation, "<<routes<<" spawn routes, role swaps, and mid-round pickup passed.\n";
 }
 int main(int argc, char **argv) {
-    assert(argc >= 6);
+    assert(argc >= 4);
     root = argv[1];
     setup();
+#include "automatic_guns.inc"
+    // Run the stock Dustbowl suite without requiring the legacy dam fixture.
+    if (argc == 5 && std::strcmp(argv[2], "--dustbowl") == 0) {
+        exercise("dustbowl", argv[3], argv[4]);
+        arenaTests();
+        WaypointInit();
+        std::cout << "Dustbowl navigation loader tests passed.\n";
+        return 0;
+    }
+    assert(argc >= 6);
     assert(!vulpine::validName("../somepath") && !vulpine::validName("a/b") && !vulpine::validName("") &&
            vulpine::validName("tfc_2"));
     exercise(VULPINE_DAM_MAP, argv[2], argv[3]);

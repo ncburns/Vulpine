@@ -1,4 +1,4 @@
-// Vulpine 1.0.1, 2026-12-20. Project direction and playtesting by Nick Burns (c99).
+// Vulpine 1.0.2, 2026-12-24. Project direction and playtesting by Nick Burns (c99).
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
 // vi: set ts=4	sw=4 :
@@ -39,8 +39,8 @@ static META_FUNCTIONS gMetaFunctionTable = {
 plugin_info_t Plugin_info = {
     META_INTERFACE_VERSION,                        // ifvers
     "Vulpine",                                      // name
-    "1.0.1",                                   // version
-    "2026-12-20",                                      // date
+    "1.0.2",                                   // version
+    "2026-12-26",                                      // date
     "Nick Burns (c99) + FoXBot contributors",        // author
     "https://apg-clan.org/",                       // url
     //"http://www.omni-bot.com/",	// url

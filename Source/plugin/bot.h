@@ -260,6 +260,7 @@ typedef struct {
 
 	int waypoint;                  // waypoint this job concerns
 	int waypointTwo;               // a few jobs involve two waypoints
+	int padSerial;                 // entrance instance for JOB_USE_TELEPORT
 	edict_t* object;               // object this job concerns
 	edict_t* player;               // player this job concerns
 	Vector origin;                 // map coordinates this job concerns
@@ -277,12 +278,13 @@ typedef struct {
 } job_blacklist_struct;
 
 // maximum number of teleport pairs each bot can remember
-constexpr int MAX_BOT_TELEPORTER_MEMORY = 3;
+constexpr int MAX_BOT_TELEPORTER_MEMORY = 8;
 
 // structure for storing what each bot can know about just one Teleporter pair
 typedef struct {
 	edict_t* entrance;
 	int entranceWP;
+	int serial;
 	//	edict_t *exit;  // not needed at all!
 	int exitWP;
 } teleporterPair_struct;
@@ -450,6 +452,7 @@ typedef struct {
         float lastFire;
 	} hw; // Heavy's holstered magazines and pending weapon command
 	bot_current_weapon_t current_weapon; // one current weapon for each bot
+	std::array<unsigned char,32> combatClips; // CurWeapon, including holstered magazines
 	int m_rgAmmo[MAX_AMMO_SLOTS];        // total ammo amounts (1 array for each bot)
 	short ammoStatus;                    // tracks the bot's overrall ammo situation
 

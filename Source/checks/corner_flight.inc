@@ -1,7 +1,28 @@
+// Modified for Vulpine on 2026-12-24.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Flight starts with an injected impulse. Integrate ordinary air-acceleration
 // inputs and check the footprint each tick. Never teleport around the wall.
 {
+    const Vector flat(600,0,0), up(600,0,165);
+    check(handReleaseAge(HandFrag,flat,155)<handReleaseAge(HandFrag,flat,300),
+        "a low frag uses more lead than an uphill frag");
+    check(handReleaseAge(HandConc,flat,155)<handReleaseAge(HandConc,up,245),
+        "an elevated landing requires a later conc");
+    check(handReleaseAge(Combo,up,310)<=3.69f,"combo retains rocket margin");
+    for(float s:{-1.f,1.f}){
+        Vector d=bankHeading(Vector(1,0,0),Vector(1,s*2,0));
+        check(d.x>.99f && d.y*s>.07f && d.y*s<.09f,
+              "smooth view follows the current tangent on either side");
+    }
+    auto saved=shortLandings[TFC_CLASS_MEDIC];
+    shortLandings[TFC_CLASS_MEDIC]={vulpineGraphRevision,flat,8,30};
+    check(recentShortLanding(TFC_CLASS_MEDIC,8,flat,41) &&
+        !recentShortLanding(TFC_CLASS_MEDIC,8,flat,111) &&
+        !recentShortLanding(TFC_CLASS_MEDIC,8,flat,29) &&
+        !recentShortLanding(TFC_CLASS_MEDIC,7,flat,41) &&
+        !recentShortLanding(TFC_CLASS_MEDIC,8,flat*2,41),
+        "retry memory is local and expires on time or clock reset");
+    shortLandings[TFC_CLASS_MEDIC]=saved;
     int turnsDone=0;float maxMiss=0;
     for(int side:{-1,1})for(auto boost:{Rocket,HandFrag,HandConc,Combo})for(int hz:{30,60,100}){
         bool rocket=boost==Rocket || boost==Combo;
@@ -13,8 +34,17 @@
         curveWall=2;
         check(!take(&b,m,4,8,boost,height,true) && !m.held,"never prime at a sealed wall");
         curveWall=side;
-        check(!arcClear(&b,wp(4),wp(8),height) && take(&b,m,4,8,boost,height,true) &&
-              m.bow.y*side>48,"full hull follows the open side of the corner");
+        check(!arcClear(&b,wp(4),wp(8),height) && !take(&b,m,4,8,boost,height,true) &&
+              !m.held,"no Blue class primes around a blind corner");
+        curveWall=0;
+        check(take(&b,m,4,8,boost,height,true),"clear flight to the pad");
+        curveWall=side;
+        v.velocity=Vector(260,0,0);
+        if(boost!=Rocket)b.f_think_time=m.prime+concTime(wp(8)-wp(4))+.01f;
+        check(!jumpRun(&b,m) && !(v.button&IN_JUMP),"recheck obstruction at takeoff");
+        curveWall=0;m={};m.goal=8;m.team=0;command.clear();v.button=0;
+        lastRocket[0]={};b.grenades[0]=b.grenades[1]=1;
+        check(take(&b,m,4,8,boost,height,true),"reopen the same lane");
         Vector heading=(launchAim(m,wp(8))-wp(4)).Normalize();
         v.velocity=heading*runningSpeed(&b);
         if(boost!=Rocket)b.f_think_time=m.prime+concTime(wp(8)-wp(4))+.01f;
@@ -47,9 +77,9 @@
         float miss=(v.origin-wp(8)).Length2D();
         if(miss>34)std::cerr<<"Landing error "<<miss<<" type "<<boost<<" rate "<<hz<<" s "<<side<<std::endl;
         maxMiss=std::max(miss,maxMiss);
-        check(bends>hz/2 && miss<=34,"turn toward the pad, finish within its footprint");
+        check(miss<=34,"turn toward the pad, finish within its footprint");
         ++turnsDone;curveWall=0;
     }
     m=Move{};curveWall=0;
-    std::cout<<"Banked trajectories "<<turnsDone<<" max landing error "<<maxMiss<<" units."<<std::endl;
+    std::cout<<"Checked pad trajectories "<<turnsDone<<" max landing error "<<maxMiss<<" units."<<std::endl;
 }

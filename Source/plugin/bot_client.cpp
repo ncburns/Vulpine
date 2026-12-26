@@ -274,8 +274,10 @@ void BotClient_Valve_CurrentWeapon(void* p, const int bot_index) {
 		if (ValidBotIndex(bot_index) && ValidWeaponIndex(iId)) {
 			bots[bot_index].bot_weapons |= static_cast<int>(1u << iId); // set this weapon bit
 
-			// Keep even the inactive shotgun clips for a dry Heavy's fallback.
+			// Track loaded backup guns too. A clip of 255 means no magazine.
 			if (iClip >= 0 && iClip < 255) {
+				if (iId < static_cast<int>(bots[bot_index].combatClips.size()))
+					bots[bot_index].combatClips[iId] = static_cast<unsigned char>(iClip);
 				if (iId == TF_WEAPON_SHOTGUN) bots[bot_index].hw.singleClip = iClip;
 				if (iId == TF_WEAPON_SUPERSHOTGUN) bots[bot_index].hw.superClip = iClip;
 			}
@@ -653,6 +655,7 @@ void BotClient_FLF_Damage(void* p, int bot_index)
 }*/
 
 // This message gets sent when the bots get killed
+extern void VulpineSentryLoss(bot_t*,edict_t*,const char*);
 void BotClient_Valve_DeathMsg(void* p, const int bot_index) {
 	static int state = 0; // current state machine state
 	static int killer_index;
@@ -676,6 +679,9 @@ void BotClient_Valve_DeathMsg(void* p, const int bot_index) {
 		victim_edict = INDEXENT(victim_index);
 
 		index = UTIL_GetBotIndex(victim_edict);
+        if(index>=0 && index<32 && p)
+            VulpineSentryLoss(&bots[index],killer_index>0 && killer_index<gpGlobals->maxEntities?
+                INDEXENT(killer_index):nullptr,static_cast<const char*>(p));
 
 		// do message return for human client, so bot can do
 			// haha killed ya message
@@ -965,8 +971,10 @@ void BotClient_Engineer_BuildStatus(void* p, const int bot_index) {
 		{
 			if (bot_index != -1) {
 				// set up the time when the bot will detonate it's dispenser
-				if (bots[bot_index].bot_skill < 3)
-					bots[bot_index].f_dispenserDetTime = gpGlobals->time + random_float(0.5f, static_cast<float>(bots[bot_index].bot_skill) + 0.5f);
+				if(bots[bot_index].current_team==0)
+                    vulpine::ai::hostileUse(&bots[bot_index],gpGlobals->time);
+                else if (bots[bot_index].bot_skill < 3)
+                    bots[bot_index].f_dispenserDetTime = gpGlobals->time + random_float(0.5f, static_cast<float>(bots[bot_index].bot_skill) + 0.5f);
 			}
 			g_state++;
 		}

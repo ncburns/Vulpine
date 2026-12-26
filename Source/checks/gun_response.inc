@@ -89,6 +89,21 @@
         }
         b.f_think_time+=19;
         check(!gunReport(&b,&sg),"team sighting expires");
+        if(!tm){
+            arrive(TFC_CLASS_SOLDIER,6);v.origin=wp(6);b.goto_wp=12;
+            reportGun(&b,&sg,sg.v.origin);
+            sentryLoss(&b,nullptr,"shotgun");
+            check(!lethalLane(&b),"do not blame a gun for a different death");
+            v.dmg_inflictor=&sg;
+            sentryLoss(&b,&sg,"sentrygun");v.dmg_inflictor=nullptr;
+            b.last_spawn_time+=20;b.f_think_time+=30;b.current_wp=1;v.origin=wp(1);
+            check(lethalLane(&b) && gunReport(&b,&sg),"retain confirmed gun across respawn");
+            check(flankGun(&b) && (b.branch_waypoint==22 || b.branch_waypoint==23),
+                  "Blue changes approach after a lethal lane");
+            ++sg.serialnumber;
+            check(!lethalLane(&b) && !flankGun(&b) && b.branch_waypoint<0,"clear loss on gun replacement");
+            std::cout<<"Death attribution, second life, covered route and gun replacement passed.\n";
+        }
         closedBrush=nullptr;
     }
     weapon_defs[TF_WEAPON_AC]=ac;world.pStringBase=base;

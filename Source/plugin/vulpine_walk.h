@@ -82,7 +82,55 @@ inline bool closeBuild(const bot_t* b){
         (b->jobType[b->currentJob]==JOB_BUILD_DISPENSER && indexOK(j.waypointTwo) &&
          (j.origin-here).Length()<385.f);
 }
+struct StandCheck {
+    const edict_t* who=nullptr;float life=0,next=0;unsigned level=0,graph=0;
+    int home=-1,at=-1,to=-1;
+};
+inline StandCheck standChecks[32]{};
+// Authored paths can make the flag stand a transit point even when
+// nobody requested a pickup. Look through path-check nodes only after
+// checking the real hull, floor and hurt triggers. Never shortcut an
+// action waypoint or an actual closed gate.
+inline void passStand(bot_t* b){
+    const int h=blueStand(),start=b->current_wp;
+    if(b->current_team || !indexOK(h) || !indexOK(start) || !suppressReturn(b) ||
+       !indexOK(b->goto_wp) || b->pEdict->v.waterlevel || b->pEdict->v.movetype==MOVETYPE_FLY ||
+       !(b->pEdict->v.flags&FL_ONGROUND) || closeBuild(b))return;
+    const auto from=standing(b->pEdict->v),center=waypoints[h].origin;
+    if((from-center).Length()>515)return;
+    if(b->branch_waypoint==h)b->branch_waypoint=-1;
+    if(b->goto_wp==h && indexOK(bluePad()))b->goto_wp=bluePad();
+    const int goal=b->lastgoto_wp==b->goto_wp && indexOK(b->branch_waypoint)?b->branch_waypoint:b->goto_wp;
+    if(goal==h || goal==start)return;
+    auto& check=standChecks[b-bots];
+    if(check.who==b->pEdict && check.life==b->last_spawn_time && check.level==gateTime::level &&
+       check.home==h && check.at==start && check.to==goal && check.graph==vulpineGraphRevision &&
+       b->f_think_time<check.next && check.next-b->f_think_time<=.13f)return;
+    check={b->pEdict,b->last_spawn_time,b->f_think_time+.12f,gateTime::level,vulpineGraphRevision,h,start,goal};
+    int node=start,skip=-1;bool passed=false;
+    for(int k=0;k<9;k++){
+        if(!vulpine::profiles::usable(node,0) || (waypoints[node].flags&(exactTravel&~W_FL_PATHCHECK)))break;
+        if(node==h)passed=true;
+        else if(passed){
+            const Vector dest=waypoints[node].origin;
+            Vector line=dest-from;line.z=0;
+            const float fraction=std::clamp(DotProduct(center-from,line)/std::max(1.f,DotProduct(line,line)),0.f,1.f);
+            const float margin=(center-from-line*fraction).Length2D();
+            if((dest-center).Length2D()>104 && margin>=std::min(87.f,(from-center).Length2D()-1) &&
+               (dest-from).Length()<374 && safePickupLeg(b,from,dest))skip=node;
+        }
+        if(node==goal || (!passed && k>=4))break;
+        int next=WaypointRouteFromTo(node,goal,0);
+        if(!indexOK(next) || next==node || (VulpineAutomatic() && VulpineCross(node,next)))break;
+        node=next;
+    }
+    if(skip<0)return;
+    b->current_wp=skip;b->curr_wp_diff=-1;b->f_navProblemStartTime=0;
+    b->f_current_wp_deadline=b->f_think_time+BOT_WP_DEADLINE;
+    walks[b-bots].node=-1;
+}
 inline void flowRoute(bot_t* b){
+    passStand(b);
     const int id=b->current_wp,goal=b->goto_wp,tm=b->current_team;
     if(tm<0 || tm>=MAX_TEAMS || !indexOK(goal) || id==goal || !transit(id,tm))return;
     auto& v=b->pEdict->v;auto& w=walks[b-bots];
@@ -114,7 +162,11 @@ inline void flowRoute(bot_t* b){
     const bool generated=VulpineAutomatic();
     for(int step=1;step<9;++step){
         const int prev=path[count-1];
-        if(prev==via || (waypoints[prev].flags&(W_FL_TFC_FLAG|W_FL_TFC_FLAG_GOAL)))break;
+        if(prev==via || (waypoints[prev].flags&W_FL_TFC_FLAG_GOAL))break;
+        // Let a verified, dry shortcut bypass an empty stand. Retain the
+        // original chain wherever the next corner or floor isn't clear.
+        if((waypoints[prev].flags&W_FL_TFC_FLAG) &&
+           (tm || !blueObjective(b) || prev!=blueStand() || !suppressReturn(b)))break;
         const int next=WaypointRouteFromTo(prev,via,tm);
         if(!transit(next,tm) || std::find(path,path+count,next)!=path+count ||
            (generated && VulpineCross(prev,next)))break;

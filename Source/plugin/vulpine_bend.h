@@ -1,3 +1,4 @@
+// Modified for Vulpine on 2026-12-24.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // A horizontal quadratic follows a single bank around a corner. The
 // measured height curve still comes from the takeoff and landing floors.
@@ -45,6 +46,15 @@ inline bool flightPath(bot_t* b,Vector a,Vector z,float peak,Vector& bow){
 inline Vector launchAim(const Move& m,Vector target){
     return target+m.bow*4;
 }
+// In sustained human turns the view generally follows the tangent,
+// a few degrees from the travel heading. Turning straight toward a
+// distant point can turn the camera across the whole arc in one tick.
+inline Vector bankHeading(Vector heading,Vector goal){
+    Vector left(-heading.y,heading.x,0);
+    goal.z=0;
+    float lateral=DotProduct(left,goal.Normalize());
+    return (heading+left*std::clamp(lateral,-.085f,.085f)).Normalize();
+}
 // Follow the tangent using actual horizontal progress. The flight can
 // vary with the impulse and server settings. Never assign game velocity.
 inline bool followBend(bot_t* b,const Move& m,Vector target){
@@ -74,7 +84,7 @@ inline bool followBend(bot_t* b,const Move& m,Vector target){
     const Vector wish=cross*input+heading*(std::fabs(input)*8.f/speed);
     v.button&=~(IN_FORWARD|IN_BACK|IN_MOVELEFT|IN_MOVERIGHT);
     if(v.velocity.z>0)v.button|=IN_DUCK;
-    BotSetFacing(b,v.origin+v.view_ofs+want.Normalize()*200);
+    BotSetFacing(b,v.origin+v.view_ofs+bankHeading(heading,want)*200);
     steer(b,v.origin+wish,std::min(b->f_max_speed,wish.Length2D()),false);
     return true;
 }

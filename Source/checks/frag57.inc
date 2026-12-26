@@ -18,7 +18,7 @@
     };
     const float g=fragGravity();
     for(auto p:{oldGun,eye+Vector(305,0,73),eye+Vector(315,0,-88)})
-        hitCheck(p,580,g,0,0);
+        hitCheck(p,632.456f,g*.81f,.32175f,-v.view_ofs.z);
     Toss far;
     check(!sentryArc(&b,&tower,eye,eye+Vector(650,0,0),far),"reject short default arc before priming");
     // An observed slower frag with reduced gravity and a lower origin.

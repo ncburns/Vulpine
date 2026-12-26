@@ -51,14 +51,96 @@ static void fieldChecks(){
 #include "sentry_throw.inc"
 #include "covered_guns.inc"
 #include "gun_response.inc"
+    {
+        edict_t unit{};unit.v.classname=6;unit.v.health=100;unit.v.solid=SOLID_BBOX;
+        auto saved=watch[0];auto prior=state[0];
+        for(int tm:{0,1}){
+            setup(TFC_CLASS_DEMOMAN,3,tm);m={};v.health=100;
+            v.origin=wp(3);v.v_angle=Vector(0,0,0);v.velocity=Vector(0,0,0);
+            unit.v.origin=v.origin+Vector(79,0,0);unit.v.team=2-tm;
+            check(enemyDepot(&b,&unit),"reject enemy dispenser on both teams");
+            check(passAround(&b,&unit,Vector(1,0,0),240) && b.f_side_speed>120,"peel out of dispenser lane");
+            unit.v.team=tm+1;check(!enemyDepot(&b,&unit),"preserve friendly dispenser");
+            edict_t client{};client.v.solid=SOLID_SLIDEBOX;client.v.flags=FL_CLIENT;
+            client.v.health=100;client.v.origin=v.origin+Vector(65,0,0);
+            client.v.velocity=Vector(-155,0,0);
+            for(int i=0;i<12;i++){
+                client.v.origin.y=i%2?3:-3;b.f_think_time+=.02f;
+                check(passAround(&b,&client,Vector(1,0,0),240) && b.f_side_speed>0,"consistent passing shoulder");
+            }
+            hole=true;
+            check(passAround(&b,&client,Vector(1,0,0),240) && !b.f_side_speed && !b.f_move_speed,
+                  "yield when both sides would leave the floor");
+            hole=false;passing[0]={};
+            v.flags=FL_ONGROUND|FL_DUCKING;v.button=IN_DUCK;
+            b.enemy.ptr=nullptr;b.nadePrimed=false;watch[0].live=true;watch[0].settled=true;
+            for(int i=0;i<180;i++){
+                b.f_think_time+=1.f/60.f;v.v_angle=Vector(0,179.8f,0);
+                v.ideal_yaw=i%2?-179.8f:179.35f;v.idealpitch=i%2?-.32f:.45f;
+                b.f_move_speed=i%2?-6.f:8.f;b.f_side_speed=3.f;
+                steadyPost(&b);
+                check(!b.f_move_speed && !b.f_side_speed && v.ideal_yaw==v.v_angle.y &&
+                      v.idealpitch==0,"stable crouched post across yaw wrap");
+            }
+            v.button|=IN_ATTACK;v.ideal_yaw=-179.8f;steadyPost(&b);
+            check(v.ideal_yaw<0,"leave shot alignment alone");
+            setup(TFC_CLASS_ENGINEER,3,tm);v.health=100;
+            b.dispenser_edict=&unit;b.has_dispenser=true;b.bot_skill=4;
+            check(!consumeUse(&b),"no detonation merely from proximity");
+            hostileUse(&b,b.f_think_time);
+            check(consumeUse(&b)==!tm && !consumeUse(&b),"Blue hostile-use alert only once at low skill");
+            hostileUse(&b,b.f_think_time);++unit.serialnumber;
+            check(!consumeUse(&b),"stale alert cannot destroy replacement dispenser");
+            hostileUse(&b,b.f_think_time);b.f_think_time+=1;
+            check(!consumeUse(&b),"expired hostile-use alert");
+            b.dispenser_edict=nullptr;b.has_dispenser=false;
+        }
+        watch[0]=saved;state[0]=prior;
+        std::cout<<"Both teams, player passing, hostile dispenser clearance, no safe side, 360 crouch frames and dispenser-use alerts passed.\n";
+    }
 #include "silent_gate.inc"
 #include "open_lanes.inc"
 #include "overshoot.inc"
+    // Move the synthetic scoring endpoint while exercising the same lane.
+    auto originalMap=vulpine::profiles::map;
+    waypoints[10].flags|=W_FL_TFC_FLAG_GOAL;vulpine::profiles::map.goal[0]=10;
 #include "run_up.inc"
+    waypoints[10].flags=0;
+    waypoints[6].flags|=W_FL_TFC_FLAG_GOAL;vulpine::profiles::map.goal[0]=6;
 #include "watch_lane.inc"
 #include "traffic.inc"
+    waypoints[6].flags=0;
+    waypoints[8].flags|=W_FL_TFC_FLAG_GOAL;vulpine::profiles::map.goal[0]=8;
 #include "corner_flight.inc"
+    waypoints[8].flags=0;vulpine::profiles::map=originalMap;
 #include "reload.inc"
+    {
+        // Reproduce two destroyed exits. A failed build, broadcast or
+        // duplicate owner notice cannot block a first replacement.
+        setup(TFC_CLASS_ENGINEER,6,1);exitLogs[0]={};
+        trackExit(&b,20);
+        buildStatus(0,"#Teleporter_Exit_Built");
+        check(!pressuredExit(&b,20),"a working exit is not a lost route");
+        b.f_think_time+=35;
+        buildStatus(0,"#Teleporter_Exit_Destroyed");
+        buildStatus(0,"#Teleporter_Exit_Destroyed");
+        check(!pressuredExit(&b,20),"one lost exit may be rebuilt");
+        b.f_think_time+=34;trackExit(&b,20);
+        b.f_think_time+=60;buildStatus(0,"#Teleporter_Exit_Destroyed");
+        check(pressuredExit(&b,20) && pressuredExit(&b,8) && !pressuredExit(&b,1),
+              "repeated losses affect that pocket only");
+        b.current_team=0;check(!pressuredExit(&b,20),"teammates changing sides forget losses");b.current_team=1;
+        auto& x=exitLogs[0].last;
+        --x.stage;check(!pressuredExit(&b,20),"exit danger does not carry to another stage");++x.stage;
+        ++x.graph;check(!pressuredExit(&b,20),"old graph ignored");--x.graph;
+        ++x.serial;check(!pressuredExit(&b,20),"a replacement Engineer starts with a clean slate");--x.serial;
+        job_struct job{};job.waypoint=20;job.phase=1;job.f_bufferedTime=b.f_think_time;
+        check(devicePriority(&b,job,true)==INT_MAX,"never cancel paid construction");
+        b.f_think_time+=90;check(!pressuredExit(&b,20),"site available after cooldown");
+        trackExit(&b,20);b.f_think_time+=51;buildStatus(0,"#Teleporter_Exit_Destroyed");
+        check(!pressuredExit(&b,20),"widely spaced losses allow another try");
+        exitLogs[0]={};
+    }
 #include "carry_loss.inc"
     for(int tm:{0,1}){
         setup(TFC_CLASS_SOLDIER,2,tm);
@@ -146,7 +228,9 @@ static void fieldChecks(){
         }
         auto& pad=part[2];pad.v.origin=wp(20);pad.v.health=11;
         b.f_think_time+=1;
-        check(fieldRepair(&b) && indexOK(b.goto_wp) && (wp(b.goto_wp)-pad.v.origin).Length()<120,"remote repair via active graph");
+        b.has_dispenser=true;
+        check(finishedNest(&b) && !fieldRepair(&b) && b.goto_wp==18,"completed nest stays with gun when a remote pad takes damage");
+        b.has_dispenser=false;
         pad.serialnumber++;check(!fieldRepair(&b) && b.goto_wp==18,"reused entity cancels trip");
         pad.v.team=2-tm;b.f_think_time+=1;
         check(!fieldRepair(&b),"never wrench hostile device");
@@ -176,8 +260,12 @@ static void fieldChecks(){
                 e.v.health=100;check(!fieldRepair(&b),"resume interrupted refill once repaired");
             }
             serviceTrips[0]={};b.f_think_time+=1;
+            const auto savedGun=gun.v.origin;
+            gun.v.origin=v.origin+Vector(0,38,0);b.sentry_ammo=160;
             edict_t mate=unit;mate.v.health=21;mate.v.owner=nullptr;dispEnt=&mate;
-            forwardDir=(mate.v.origin+Vector(0,0,6)-v.origin-v.view_ofs).Normalize();
+            boxGun=&mate;mate.v.absmin=mate.v.origin-Vector(12,12,3);
+            mate.v.absmax=mate.v.origin+Vector(12,12,15);
+            forwardDir=(center(&mate)-v.origin-v.view_ofs).Normalize();
             v.button=0;
             check(fieldRepair(&b) && serviceTrips[0].slot==3 && (v.button&IN_ATTACK),
                  "help a nearby positively identified teammate dispenser");
@@ -186,7 +274,7 @@ static void fieldChecks(){
             mate.v.team=1+tm;b.f_think_time+=1;
             edict_t blocker{};hit=&blocker;shut=true;
             check(!fieldRepair(&b) && !(v.button&IN_ATTACK),"do not wrench through a blocker");
-            shut=false;hit=dispEnt=nullptr;waves[0]=oldWave;part[2]=old;
+            shut=false;hit=dispEnt=boxGun=nullptr;gun.v.origin=savedGun;waves[0]=oldWave;part[2]=old;
             b=save;v=oldPlayer;serviceTrips[0]={};
         }
         // First sighting while already damaged, no max_health, no sentry.

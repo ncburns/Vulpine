@@ -1,98 +1,81 @@
-VULPINE 1.0.1
+VULPINE 1.0.2
 Team Fortress Classic | Windows and Linux (x86) | Metamod server plugin
-December 21, 2026
+December 26, 2026
 
 Project direction, gameplay design, and playtesting by Nick Burns (c99)
 Based on FoXBot by Tom Simpson and the FoXBot contributors
 
-
-WHAT IT DOES
 
 Vulpine enhances FoXBot for Team Fortress Classic. It builds on
 FoXBot’s bot system, adding smarter movement, class tactics, and
 team coordination while keeping your existing bot names, skill
 settings, and other FoXBot configuration intact.
 
-Vulpine also supports maps with no existing waypoint files. It can
-generate routes directly from the map, look for objectives, and save
-the results for future matches. Existing FoXBot waypoints take priority.
+DOES VULPINE REPLACE FOXBOT?
 
-An Engineer might start the round with a sentry covering the gate,
-keep it repaired and upgraded, and fall back to a new position if it
-goes down. Any class can spot the gun through a narrow opening. A
-Sniper might wait for a fully charged shot while a Spy looks for a
-way to land a grenade from cover.
+Only the plugin that Metamod loads. Vulpine includes the FoXBot code
+it builds on and reads your existing foxbot.cfg, bot names, chat
+files, and waypoints. Keep your FoXBot data folder and switch the
+FoXBot entry in plugins.ini to Vulpine. Run only Vulpine. There’s no
+need to set up your bots again.
 
-On Attack and Defend maps, a dropped flag can change the fight in
-seconds. A Demoman guarding the capture point may shift his pipe trap
-to the flag, take cover, and wait for an attacker to move in. The next
-carrier weighs the terrain, remaining health, and available equipment
-when deciding whether to take a safer route or jump straight to the cap.
+UPGRADING FROM 1.0.1
+
+Stop the server and replace the Vulpine plugin for your platform.
+Keep your existing Metamod entry, FoXBot configuration and waypoints.
+Restart the server, load a map and run meta list. Check for Vulpine
+1.0.2 with status RUN. Players joining the server need no extra files.
+
+For a new installation, see FIRST-TIME SETUP below. For a summary
+of movement, teamwork and class changes, see CHANGELOG.txt.
 
 
 HOW IT WORKS
 
-Vulpine combines spatial analysis, predictive calculations,
-situational awareness, and shared team intelligence to make decisions
-in real time. Each bot independently evaluates its surroundings while
-contributing information that can influence the decisions of its
-teammates.
+Routes and objectives
 
-Map Awareness
+Vulpine uses authored FoXBot waypoints first. If a map has no waypoint
+files, it can find walkable surfaces, ladders, spawns and objectives
+from the map itself and save those routes for the next match.
 
-Vulpine analyzes the map's geometry, terrain, hazards, and objective
-logic to understand how a match is intended to progress. On maps
-without existing waypoints, it can generate its own navigation
-network, identify strategic positions, and preserve that information
-for future matches.
+A sentry that stops a flag run can change the next attack. Teammates
+share the sighting, flag carriers can try a different approach, and
+Spies can move in to take the gun down. Reports expire as the fight
+moves on. A destroyed gun or a new objective clears the old threat.
 
-Adaptive Navigation
+Movement and combat
 
-Bots continuously evaluate their routes based on distance, exposure,
-known threats, and previous attempts. Teams maintain a short-term
-memory of unsuccessful flag runs, allowing subsequent carriers to
-favor alternative approaches when a particular route becomes heavily
-defended.
+Bots favor bunnyhopping on clear stretches when enabled. They check
+headroom, speed and landing space before a special jump. A Soldier
+can aim for splash damage at an opponent's feet or jump to clear
+an obstacle before firing at a sentry. A Spy can keep moving while
+priming a grenade and adjust the throw to clear a ledge.
 
-Shared Team Intelligence
+Team coordination
 
-Bots communicate enemy sentry sightings internally, allowing teammates
-to anticipate threats before encountering them directly. They can
-coordinate attacks from multiple angles, avoid wasting grenades on the
-same target, and adjust their routes around established defenses.
+Before the gate opens, Blue gives Snipers room to aim at different
+sentries. Red Demomen split gate assignments. Field defenders can
+hold the opening through the first fight while Engineers prepare
+to fall back if they lose their sentries.
 
-Predictive Movement
+On defense, one Heavy watches the likely approach to the flag while
+additional Heavies can hold chokepoints. Engineers look after their
+own gun first and can help with a teammate's equipment in reach.
 
-Vulpine calculates jump trajectories using velocity, gravity,
-available clearance, and anticipated landing positions. Bots can
-perform rocket jumps, concussion jumps, handheld grenade jumps, air
-strafing, and bunnyhopping while accounting for their health,
-equipment, and surroundings.
+Getting a pipe launch from a bot
 
-Dynamic Combat
+With friendly fire off, a Blue Demoman can prepare two or three
+pipes for a flag carrier. A nearby human carrying the flag gets
+first use. Run toward the capture point and tap jump as you cross
+the settled pipes. Keep steering toward the landing.
 
-Bots evaluate firing angles, projectile trajectories, enemy movement,
-and environmental cover. A Spy can calculate a grenade arc over an
-obstruction, while a Demoman can observe where his pipebombs come to
-rest and adjust subsequent shots to improve accuracy.
+The Demoman waits for you to rise on the launch line. He can hold
+fire if someone else is too close, the pipes roll away or the path
+is unsafe. A ready launch gives a bot carrier a route to the pipes.
 
-Tactical Adaptation
-
-Engineers remember previous sentry placements, evaluate alternative
-firing positions, and adjust their defenses as the battle develops.
-Demomen seek concealment while maintaining awareness of their traps.
-Flag carriers balance speed, survival, and the opportunity to make a
-decisive push.
-
-Coordinated Teamplay
-
-Under favorable conditions, bots can coordinate advanced maneuvers
-such as a Demoman preparing a three-pipe launch for a flag carrier,
-calculating the approach, timing the detonation, and helping propel
-the carrier toward the capture point.
-
-All movement, aiming, weapon usage, and special maneuvers are executed
-through normal player inputs and governed by the game's physics.
+By default, Vulpine remembers successful setups across matches.
+If the server cannot write to the plugin folder, learning continues
+in memory for the current map. See SERVER CONFIGURATION below.
 
 
 CHOOSE YOUR SERVER
@@ -197,13 +180,55 @@ INSTALL OR UPDATE
 
 4. Start the server from the directory containing tfc so Vulpine can
    find its data. Load a map and run meta list in the server console.
-   Check for Vulpine, version 1.0.1, with status RUN. The original
+   Check for Vulpine, version 1.0.2, with status RUN. The original
    FoXBot plugin should be absent from the running list.
 
    If the status is badf, run meta info followed by the plugin number.
    Check the pathname against the installed file, including its case.
    On Linux, check that the 32-bit runtime is installed. Restart the
    server after changing the plugin or its entry.
+
+
+SERVER CONFIGURATION
+
+Keep your existing foxbot.cfg. Vulpine uses the same bot settings
+and needs no separate configuration file. If you use a custom FoXBot
+data directory, keep using that directory.
+
+   FoXBot settings    tfc/addons/foxbot/tfc/foxbot.cfg
+   Dedicated server   tfc/server.cfg
+   Local game host    tfc/listenserver.cfg
+
+Use one file per setting. If several files set the same option,
+the last command executed wins. To check a setting after the map
+and bot configuration load, enter its name in the server console.
+
+Launch memory
+
+Both Windows and Linux default to vulpine_launch_memory 1.
+If an earlier configuration sets it to 0, remove that line or
+change the value to 1 to save history across matches.
+
+Vulpine remembers how well Demoman-assisted pipe launches worked
+from each approach to a capture point. Only combinations with at
+least one successful landing qualify for saving. The history includes
+the pipe count and landing results. It contains no player names.
+Bots still check for threats, obstacles and a safe landing each time.
+
+Vulpine saves history in tfc/addons/vulpine/<map>.launch and reuses
+it when the same map returns, including after a server restart.
+Changed map data or waypoint layouts invalidate earlier results.
+
+If Vulpine cannot save a file, it prints one notice and keeps new
+results in memory for the current map. Existing history stays intact.
+Vulpine tries again on the next map load. No permission changes are
+required to play. To save history across matches, the server account
+must be able to create and replace launch files in the plugin folder.
+
+Set vulpine_launch_memory 0 to use current-map learning only. Saved
+files stay on disk and are ignored while the setting is off. To reset
+a map's history, stop the server and remove only that map's .launch
+file. Leave the FoXBot files in place.
 
 
 MAP SUPPORT
@@ -241,11 +266,46 @@ custom objectives that geometry alone cannot explain. On unfamiliar
 rulesets, bots may navigate and fight without completing the objective.
 
 
+TROUBLESHOOTING
+
+Vulpine is missing from meta list
+
+Check the plugin entry and spelling in tfc/addons/metamod/plugins.ini.
+Make sure Metamod is active and the plugin matches the server OS.
+Start the server again after correcting the path.
+
+Bots are missing their names or settings
+
+Check the FoXBot data path, the server working directory and read
+permissions. Keep your existing foxbot.cfg and name and chat files.
+
+Checking a jump or pipe launch
+
+Jump logging is off by default. It has no effect on launch memory.
+To inspect a jump, enter vulpine_jump_log 1 in the server console.
+When you finish, enter vulpine_jump_log 0 to stop the messages.
+
+Look for [flight] plan to see the selected pipe count. A profile
+of -1 means the bot chose the launch site automatically. Flight
+messages include the player slot, target, horizontal distance
+and vertical speed.
+
+   Kind 0    Rocket
+   Kind 1    Handheld concussion grenade
+   Kind 2    Frag grenade
+   Kind 3    Rocket plus frag grenade
+   Kind 4    Pipe assist
+
+A pulse records a detonation request. A touchdown records where the
+runner landed. Check the game log to confirm a capture.
+
+
 ROLLBACK
 
 Stop the server. Restore the saved plugins.ini and the previous bot
 plugin if needed. Restart and verify the active plugin with meta list.
-The old plugin ignores Vulpine's separate navigation cache.
+The old plugin ignores Vulpine's .vnav and .launch files. Remove any
+Vulpine-only settings you added to your configuration.
 
 
 CREDITS AND LICENSE

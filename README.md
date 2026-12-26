@@ -1,55 +1,49 @@
-# Vulpine 1.0.1
+# Vulpine 1.0.2
 
 Team Fortress Classic · Windows and Linux (x86) · Metamod server plugin<br>
-December 21, 2026
+December 26, 2026
 
 Vulpine enhances FoXBot for Team Fortress Classic. It builds on FoXBot’s bot system, adding smarter movement, class tactics, and team coordination while keeping your existing bot names, skill settings, and other FoXBot configuration intact.
 
-Vulpine uses existing FoXBot waypoints when available. On maps without waypoint files, it can generate routes from the map geometry, identify objectives, and save navigation data for future matches.
+[**Download Vulpine 1.0.2**](./Vulpine_1.0.2.zip?raw=true) · [Release notes](https://github.com/ncburns/Vulpine/releases/tag/v1.0.2) · [Full changelog](./CHANGELOG.txt) · [Setup and rollback](./README.txt)
 
-## HOW IT WORKS
+## What's new in 1.0.2
 
-Vulpine combines spatial analysis, predictive calculations, situational awareness, and shared team intelligence to make decisions in real time. Each bot independently evaluates its surroundings while contributing information that can influence the decisions of its teammates.
+- **Flag carriers learn from failed runs.** When a sentry shuts down an approach, the next carrier can change routes while teammates focus on the gun.
+- **Demomen set up launches for bots and humans.** They can prepare two or three pipes, wait in cover and give a nearby human flag carrier priority. Successful setups can carry over to the next match.
+- **Teams make room at the gate.** Blue spreads out so Snipers can get a clear shot. Red gives Demomen space to plant, then fights through the opening.
+- **Bots resupply and return.** All nine combat classes can find ammo for an empty primary weapon. Engineers can help repair nearby equipment while keeping their own gun ready.
+- **Bots check the shot before firing.** Soldiers aim for splash damage and can jump to clear an obstacle. Spies can keep moving while lining up a grenade throw at a sentry.
 
-### Map Awareness
+## How it works
 
-Vulpine analyzes the map’s geometry, terrain, hazards, and objective logic to understand how a match is intended to progress. On maps without existing waypoints, it can generate its own navigation network, identify strategic positions, and preserve that information for future matches.
+### Map awareness and navigation
 
-### Adaptive Navigation
+Vulpine uses existing FoXBot waypoints first. On maps without waypoint files, it can find walkable surfaces, stairs, ramps, ladders, spawns and objectives in the map geometry. It can cache these routes for later matches. Handmade routes and scripts remain useful for special objectives and moving platforms.
 
-Bots continuously evaluate their routes based on distance, exposure, known threats, and previous attempts. Teams maintain a short-term memory of unsuccessful flag runs, allowing subsequent carriers to favor alternative approaches when a particular route becomes heavily defended.
+### Shared team intelligence
 
-### Shared Team Intelligence
+A bot that spots a sentry can warn teammates before they turn the same corner. Carriers weigh the risk of another attempt against alternate routes, a timed tunnel or a jump. Reports expire as the fight moves on. A destroyed sentry or a new objective clears the old threat.
 
-Bots communicate enemy sentry sightings internally, allowing teammates to anticipate threats before encountering them directly. They can coordinate attacks from multiple angles, avoid wasting grenades on the same target, and adjust their routes around established defenses.
+### Movement and combat
 
-### Predictive Movement
+Bots check speed, headroom, hazards and landing space before trying rocket, concussion or frag jumps. On open ground they can bunnyhop, steer in the air and pass slower teammates. In tight spaces they slow down to line up a shot or reach a ladder.
 
-Vulpine calculates jump trajectories using velocity, gravity, available clearance, and anticipated landing positions. Bots can perform rocket jumps, concussion jumps, handheld grenade jumps, air strafing, and bunnyhopping while accounting for their health, equipment, and surroundings.
+### Class tactics
 
-### Dynamic Combat
+Engineers give their own sentry priority and can repair a teammate's equipment within wrench reach. One Heavy watches the likely approach to the flag while additional Heavies can hold chokepoints. Spies choose disguises from the opposing team's current classes. Snipers can split sentry targets and hold a charged shot until the gate clears.
 
-Bots evaluate firing angles, projectile trajectories, enemy movement, and environmental cover. A Spy can calculate a grenade arc over an obstruction, while a Demoman can observe where his pipebombs come to rest and adjust subsequent shots to improve accuracy.
+### Getting a pipe launch
 
-### Tactical Adaptation
-
-Engineers remember previous sentry placements, evaluate alternative firing positions, and adjust their defenses as the battle develops. Demomen seek concealment while maintaining awareness of their traps. Flag carriers balance speed, survival, and the opportunity to make a decisive push.
-
-### Coordinated Teamplay
-
-Under favorable conditions, bots can coordinate advanced maneuvers such as a Demoman preparing a three-pipe launch for a flag carrier, calculating the approach, timing the detonation, and helping propel the carrier toward the capture point.
-
-All movement, aiming, weapon usage, and special maneuvers are executed through normal player inputs and governed by the game’s physics.
+With friendly fire off, carry the Blue flag toward a friendly Demoman's settled pipes. **Run toward the capture point and tap jump as you cross the pipes.** Keep steering toward the landing. The Demoman checks your direction, waits for you to rise and can hold fire if someone is too close or the path is unsafe.
 
 ## Play
 
-[Download Vulpine-1.0.1.zip](./Vulpine-1.0.1.zip?raw=true) · [Setup and rollback guide](./README.txt) · [SHA-256 checksums](./SHA256SUMS.txt)
+Only the server host needs Vulpine. The ZIP includes both native plugins, the setup guide, the changelog and the source.
 
-The ZIP includes native **Windows** and **Linux** plugins. Both use the same bot logic, configuration, and waypoint formats. Only the server host needs Vulpine. Players can join from either platform.
+**Already using Vulpine?** Stop the server, replace the plugin in `tfc/addons/vulpine/` for your platform and restart. Keep your current Metamod entry, FoXBot data and settings.
 
-For a new installation, set up Metamod and the data files from the [latest FoXBot release on GitHub](https://github.com/APGRoboCop/foxbot/releases). Keep your existing FoXBot data if you already have it.
-
-Stop the server. Copy the file for your server into `tfc/addons/vulpine/`, then replace the FoXBot entry in `tfc/addons/metamod/plugins.ini` with the matching line.
+**Using FoXBot or starting fresh?** Keep your existing FoXBot data or install Metamod and the [FoXBot data files](https://github.com/APGRoboCop/foxbot/releases). Copy the matching plugin to `tfc/addons/vulpine/` and replace the FoXBot entry in `tfc/addons/metamod/plugins.ini` with one line from the table.
 
 | Server | Plugin | Metamod entry |
 | --- | --- | --- |
@@ -58,7 +52,7 @@ Stop the server. Copy the file for your server into `tfc/addons/vulpine/`, then 
 
 Both plugins target 32-bit GoldSrc with SSE2. Linux hosts need the 32-bit glibc runtime (2.27 or newer), including on x86-64. See the [setup guide](./README.txt) for file permissions, checksums, and first-time setup.
 
-Start the server, load a map, and run `meta list` in the server console. Look for **Vulpine**, **v1.0.1**, and **RUN**. Enable only one bot plugin.
+Start the server, load a map, and run `meta list` in the server console. Look for **Vulpine**, **v1.0.2**, and **RUN**. Enable only one bot plugin. [Verify the extracted files](./SHA256SUMS.txt).
 
 ## FAQ
 
@@ -79,7 +73,7 @@ Vulpine is designed to extend bot compatibility across TFC's extensive library o
 <details>
 <summary><strong>Do the bots actually learn?</strong></summary>
 
-Yes. Vulpine builds upon FoXBot's neural network, genetic algorithm, and experience systems with additional layers of tactical adaptation. Bots evaluate combat performance, remember dangerous locations, and reconsider unsuccessful strategies. Certain learned information can persist between matches, allowing experience to influence future decisions.
+Yes. If a sentry shuts down a route, the next flag carrier can try another approach. Reports fade as the situation changes. Vulpine also remembers which pipe launches worked on each map. When it can write to the plugin folder, it saves successful setups across server restarts. On a read-only server it keeps learning for the current map.
 
 </details>
 
@@ -100,7 +94,7 @@ No. Everything from neural network calculations and predictive physics to automa
 <details>
 <summary><strong>How extensively has Vulpine been tested?</strong></summary>
 
-Vulpine includes a dedicated regression testing framework that evaluates thousands of gameplay conditions using real map geometry, waypoint networks, and simulated combat scenarios. Version 1.0.1 passed **119,383 automated regression checks**, with testing spanning **611 waypoint snapshots**, all nine standard player classes, and advanced movement and tactical behaviors.
+The 1.0.2 map and decision checks passed on Dustbowl and Floodgate B4 with their FoXBot waypoints. The checks cover gate timing, class assignments, resupply, route choices and jump planning. The Linux x86 plugin also passed startup and shutdown checks. These tests exercise bot decisions. Actual landings and match results depend on the map, players and server physics.
 
 </details>
 

@@ -35,8 +35,8 @@ inline void traceCarry(bot_t* b){
     else sample={};
 }
 struct LaneRisk {
-    Vector failures[5]{},threats[4]{};
-    float weight[5]{},danger[4]{};
+    Vector failures[21]{},threats[4]{};
+    float weight[21]{},danger[4]{};
     int n=0,sights=0;
     explicit LaneRisk(const bot_t* b,int cap,bool gunsOnly=false){
         int tm=b->current_team;if(tm<0 || tm>1)return;
@@ -48,13 +48,25 @@ struct LaneRisk {
                 failures[n]=s.at;weight[n++]=1440.f*(1-age/100.f);
             }
         }
+        // Eight recent ground losses, five interrupted carries and at
+        // most eight confirmed guns. Unseen enemies add no sightlines.
+        if(!gunsOnly){
+            const ApproachHistory recent(b,cap);
+            for(int i=0;i<recent.n;++i){
+                failures[n]=recent.point[i];weight[n++]=recent.weight[i];
+            }
+        }
         auto add=[&](Vector p,float w){
             if(sights>=4 || (b->pEdict->v.origin-p).Length()>2380)return;
             for(int k=0;k<sights;++k)if((p-threats[k]).Length()<80)return;
             threats[sights]=p;danger[sights++]=w;
         };
-        for(const auto& report:contacts[tm])if(report.current(b))
-            add(report.point,840.f+65.f*report.contacts);
+        for(const auto& r:contacts[tm])if(r.lethal && r.current(b)){
+            failures[n]=r.loss;weight[n++]=4200.f;
+            add(r.point,2650.f);
+        }
+        for(const auto& report:contacts[tm])if(!report.lethal && report.current(b))
+            add(report.point,report.entrenched()?2180.f:840.f+65.f*report.contacts);
         if(gunsOnly)return;
         if(b->enemy.ptr && t>=b->enemy.f_lastSeen && t-b->enemy.f_lastSeen<1.6f)
             add(b->enemy.lastLocation+Vector(0,0,18),310);
@@ -62,7 +74,7 @@ struct LaneRisk {
     float cost(const CarryPath& path)const{
         if(!n && !sights)return 0;
         float total=0,dist=0,step=85;
-        float nearby[5]{};
+        float nearby[21]{};
         for(int i=1;i<path.n;i++){
             Vector a=wp(path.id[i-1]),d=wp(path.id[i])-a;
             const float len=d.Length();

@@ -28,6 +28,8 @@
     holdPost(&b,p,r.base);
     check((v.button&IN_DUCK) && trapCheck(&b) && command.empty(),"no invisible crouched trigger");
     b.f_think_time+=.41f;holdPost(&b,p,r.base);
+    check((v.button&IN_DUCK),"maintain concealment instead of rapid peeking");
+    b.f_think_time+=1.31f;u.last=b.f_think_time;r.refreshed=b.f_think_time;holdPost(&b,p,r.base);
     check(!(v.button&IN_DUCK) && trapCheck(&b) && command.empty(),"stand command alone does not reveal a runner");
     v.origin=wp(1);v.flags=FL_ONGROUND;v.view_ofs.z=28;b.f_think_time+=.055f;
     check(trapCheck(&b) && command=="detpipe","standing peek sees an actual touch");

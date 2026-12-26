@@ -14,6 +14,9 @@
     soldierAt(run);b.bot_has_flag=true;v.armorvalue=158;
     check(!directCap(&b,m) && !m.held,"no combo without high reserves");
     v.armorvalue=200;
+    if(stage!=1){
+        check(!directCap(&b,m) && !m.held && command.empty(),"no combo through obstructed approach");
+    }else{
     check(directCap(&b,m) && m.carrying && !m.direct && m.land==stage+3 &&
           m.boost==Combo && command=="+gren1","reserve timed frag with a loaded RPG for final pad");
     v.origin=m.start;b.current_wp=m.from;v.button=0;
@@ -24,5 +27,6 @@
     check(jumpRun(&b,m) && (v.button&IN_ATTACK) && m.held==1 && m.shot,"rocket on rising frame of combo");
     v.button=0;b.f_think_time=m.prime+4.12f;
     check(jumpRun(&b,m) && !m.held && command=="-gren1","release frag input after combo");
+    }
     std::cout<<"B3 "<<stage+1<<" Blue Soldier combo "<<run<<" via "<<m.from<<" to "<<m.land<<"."<<std::endl;
 }

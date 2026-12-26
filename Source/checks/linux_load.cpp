@@ -31,6 +31,7 @@ template<class T> static T entry(void* lib, const char* name) {
 }
 
 static unsigned registered, mapReads;
+static unsigned memorySettings, logSettings;
 static void alert(ALERT_TYPE, const char*, ...) {}
 
 int main(int argc, char** argv) {
@@ -52,7 +53,18 @@ int main(int argc, char** argv) {
 
     entry<META_INIT_FN>(lib, "Meta_Init")();
     enginefuncs_t engine{};
-    engine.pfnCVarRegister = [](cvar_t* c) { if (c && c->name) ++registered; };
+    engine.pfnCVarRegister = [](cvar_t* c) {
+        if (!c || !c->name) return;
+        ++registered;
+        if (!std::strcmp(c->name, "vulpine_launch_memory")) {
+            require(c->string && !std::strcmp(c->string, "1"), "launch history defaults on");
+            ++memorySettings;
+        }
+        if (!std::strcmp(c->name, "vulpine_jump_log")) {
+            require(c->string && !std::strcmp(c->string, "0"), "jump logging defaults off");
+            ++logSettings;
+        }
+    };
     engine.pfnIsDedicatedServer = []() { return 1; };
     engine.pfnAlertMessage = alert;
     engine.pfnServerPrint = [](const char*) {};
@@ -78,7 +90,7 @@ int main(int argc, char** argv) {
     mutil_funcs_t utility{};
     plugin_info_t* info = nullptr;
     require(entry<META_QUERY_FN>(lib, "Meta_Query")(version, &info, &utility) && info &&
-            !std::strcmp(info->name, "Vulpine") && !std::strcmp(info->version, "1.0.1") &&
+            !std::strcmp(info->name, "Vulpine") && !std::strcmp(info->version, "1.0.2") &&
             !std::strcmp(info->ifvers, version) && info->loadable == PT_STARTUP, "plugin identity");
 
     META_FUNCTIONS hooks{};
@@ -102,6 +114,7 @@ int main(int argc, char** argv) {
 
     before.pfnGameInit();
     require(registered >= 3 && meta.mres == MRES_IGNORED, "GameDLLInit");
+    require(memorySettings == 1 && logSettings == 1, "register both Vulpine settings once");
     edict_t entity{};
     entity.v.classname = 7;
     before.pfnSpawn(&entity);
@@ -111,5 +124,5 @@ int main(int argc, char** argv) {
     require(dlclose(lib) == 0, "close");
     fs::current_path("/");
     fs::remove_all(tmp);
-    std::puts("Vulpine 1.0.1 Linux x86 plugin load, startup, map lookup, and detach passed.");
+    std::puts("Vulpine 1.0.2 Linux x86 plugin load, startup, map lookup, and detach passed.");
 }

@@ -6,7 +6,7 @@
     reset(1,TFC_CLASS_SOLDIER,0);
     auto& wing=bots[1];auto& w=wing.pEdict->v;
     state[1]={};state[1].team=tm;state[1].player=wing.pEdict;
-    wing.current_team=tm;w.team=tm+1;w.origin.y=44;w.flags=FL_ONGROUND;
+    wing.current_team=tm;w.team=tm+1;w.origin=Vector(0,44,36);w.flags=FL_ONGROUND;
     wing.grenades[0]=2;wing.f_think_time=60.03f;wing.f_max_speed=w.maxspeed=240;
     wing.current_wp=-1;wing.current_weapon.iId=TF_WEAPON_RPG;wing.current_weapon.iClip=4;
     wing.current_weapon.iAmmo1=10;
@@ -25,6 +25,8 @@
     wing.bot_has_flag=false;
     b.f_think_time=63.4f;BotReleasePrimedGrenade(&b);v.health=0;
     wing.f_think_time=63.92f;command.clear();
+    check(!volleyFull(&wing,&gun),"second shooter can lob at a healthy gun after stagger");
+    gun.v.health=90;
     check(!considerSentryThrow(&wing) && command.empty(),"grenade in flight survives thrower death");
     wing.f_think_time=64.17f;gun.v.health=0;
     check(!considerSentryThrow(&wing) && command.empty(),"no grenade needed on a destroyed gun");

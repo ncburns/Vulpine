@@ -1,4 +1,4 @@
-# Vulpine 1.0.1 for Windows x86. MinGW-w64 with the POSIX thread model.
+# Vulpine 1.0.2 for Windows x86. MinGW-w64 with the POSIX thread model.
 CXX = i686-w64-mingw32-g++-posix
 CC = i686-w64-mingw32-gcc-posix
 WINDRES = i686-w64-mingw32-windres

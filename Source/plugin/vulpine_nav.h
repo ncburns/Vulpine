@@ -37,6 +37,9 @@ struct Node {
     std::vector<int> links;
     int phase = -1;
     int side = -1; // role only, never restrict a through route
+    // Signed one-based approach node. Positive builds require the
+    // half turn, negative builds already face the lane. Zero is unset.
+    int inbound = 0;
     int refill = -1; // nearby metal bag for an optional defensive sentry
 };
 struct Pair {
@@ -82,7 +85,8 @@ struct Switch {
 };
 using Switches = std::vector<Switch>;
 Relay readRelay(const unsigned char *, size_t, SpawnRooms *rooms = nullptr,
-                Switches *switches = nullptr);
+                Switches *switches = nullptr, std::vector<Hazard> *liquids = nullptr,
+                std::vector<Hazard> *banks = nullptr);
 struct Graph {
     SpawnRooms rooms;
     Switches switches;
@@ -99,6 +103,7 @@ struct Graph {
 };
 bool validName(const char *);
 bool missingBoth(const char *fwp, const char *wpt);
+bool writeLaunchCache(const char *path, const char *data, size_t size);
 enum class Result { Skipped, Failed, Generated, Cached };
 Result load(const char *fwp, const char *wpt, const char *cache, const unsigned char *data, size_t bytes,
             Graph &output);

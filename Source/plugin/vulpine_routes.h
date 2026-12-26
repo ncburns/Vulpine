@@ -8,13 +8,14 @@ struct CarryPath {
         n=0;bool seen[MAX_WAYPOINTS]{};
         int here=start,to=via;
         for(int s=0;s<=96;s++){
-            if(!vulpine::profiles::usable(here,team) || seen[here])return false;
+            if((!vulpine::profiles::usable(here,team) &&
+                !(here!=cap && here!=via && here!=follow && intakeTurn(here,team))) || seen[here])return false;
             seen[here]=true;id[n++]=here;
             if(here==via)to=indexOK(follow)?follow:cap;
             if(here==follow)to=cap;
             if(here==cap)return seen[via] && (!indexOK(follow) || seen[follow]);
             int next=WaypointRouteFromTo(here,to,team);
-            if(!vulpine::profiles::usable(next,team) || seen[next])return false;
+            if(!indexOK(next) || seen[next])return false; // availability checked at the top of the loop
             if(((waypoints[here].flags|waypoints[next].flags)&
                (W_FL_PATHCHECK|W_FL_TFC_DETPACK_CLEAR|W_FL_TFC_DETPACK_SEAL)) &&
                !clear(wp(here),wp(next)))return false;
@@ -88,7 +89,7 @@ inline int graphLane(bot_t* b,int cap,RunLog& log,bool& found,int& follow,bool r
     const int direct=WaypointDistanceFromTo(src,cap,tm);
     const LaneRisk risk(b,cap,gunsOnly);
     const bool urgent=risk.n>=2 || risk.sights;
-    if(direct<(urgent?545:805) || direct>14900)return -1;
+    if(direct<(risk.sights?355:urgent?545:805) || direct>14900)return -1;
     CarryPath trunk,chosen;
     if(!trunk.make(src,cap,cap,tm))return -1;
     bool mainLine[MAX_WAYPOINTS]{};
@@ -101,8 +102,9 @@ inline int graphLane(bot_t* b,int cap,RunLog& log,bool& found,int& follow,bool r
     // Avoid scoring each intermediate point in the same hallway.
     bool covered[MAX_WAYPOINTS]{};
     int evaluated=0;
+    const int branchBudget=(gunsOnly && lethalLane(b))?42:18;
     for(int i=0;i<num_waypoints;i++){
-        if(gunsOnly && evaluated>=18)break;
+        if(gunsOnly && evaluated>=branchBudget)break;
         if(mainLine[i] || covered[i] || !normal(i) || !vulpine::profiles::usable(i,tm) ||
            (waypoints[i].flags&W_FL_WALK))continue;
         int d=WaypointDistanceFromTo(src,i,tm),z=WaypointDistanceFromTo(i,cap,tm);
@@ -156,7 +158,7 @@ inline void reconsiderLane(bot_t* b,Move& m,int cap,bool gunsOnly=false){
     if(tm<0 || tm>1 || !indexOK(src) || !indexOK(cap) || t<m.reviewLane ||
        !grounded(b) || b->pEdict->v.waterlevel || b->pEdict->v.movetype==MOVETYPE_FLY)return;
     m.reviewLane=t+1.2f;
-    if(WaypointDistanceFromTo(src,cap,tm)<545)return;
+    if(WaypointDistanceFromTo(src,cap,tm)<((lethalLane(b)||capGun(b,cap))?320:545))return;
     LaneRisk risk(b,cap,gunsOnly);
     if(!risk.sights && !risk.n)return;
     const int via=indexOK(m.laneVia)?m.laneVia:cap;

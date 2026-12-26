@@ -39,6 +39,7 @@
 #include "bot_job_think.h"
 #include "bot_navigate.h"
 #include "bot_weapons.h"
+#include "tf_defs.h"
 // Vulpine bot tactics, 2026-12-18
 #include "vulpine_tactics.h"
 #include "bot_visibility.h"
@@ -418,6 +419,7 @@ int JobPickUpItem(bot_t* pBot) {
 // i.e. navigate to waypoint nearest to a previously seen flag and then
 // try to pick it up.
 int JobPickUpFlag(bot_t* pBot) {
+   if(vulpine::ai::leaveHomeFlag(pBot,pBot->job[pBot->currentJob].object))return JOB_TERMINATED;
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
 
    // phase zero - go to the waypoint nearest the flag
@@ -612,6 +614,20 @@ int JobPushButton(bot_t* pBot) {
 int JobUseTeleport(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
 
+   // Once boarding begins, let the current transfer finish. Before then
+   // a blocked pad can be traded for another without blacklisting the job.
+   if(!job_ptr->object || job_ptr->object->serialnumber!=job_ptr->padSerial ||
+      !vulpine::ai::friendlyEntrance(pBot,job_ptr->object))return JOB_TERMINATED;
+   auto redirect=[&](float delay)->int{
+       if(delay>0)vulpine::ai::pauseEntrance(job_ptr->object,pBot->f_think_time,delay);
+       auto alt=vulpine::ai::chooseEntrance(pBot,job_ptr->waypointTwo,true,job_ptr->object);
+       if(!alt.pad)return JOB_TERMINATED;
+       vulpine::ai::rememberChoice(*job_ptr,alt);
+       pBot->f_pause_time=0;pBot->branch_waypoint=-1;
+       return JOB_UNDERWAY;
+   };
+   if(job_ptr->phase<2 && vulpine::ai::entranceBusy(pBot,job_ptr->object))return redirect(0);
+
    // phase zero - go to the waypoint near the Teleporter
    if (job_ptr->phase == 0) {
       if (pBot->current_wp == job_ptr->waypoint && VectorsNearerThan(waypoints[pBot->current_wp].origin, pBot->pEdict->v.origin, 30.0)) {
@@ -621,8 +637,7 @@ int JobUseTeleport(bot_t* pBot) {
       else {
          pBot->goto_wp = job_ptr->waypoint;
          if (!BotNavigateWaypoints(pBot, false)) {
-            BlacklistJob(pBot, JOB_USE_TELEPORT, random_float(5.0f, 20.0f));
-            return JOB_TERMINATED;
+            return redirect(1.f);
          }
       }
    }
@@ -634,10 +649,8 @@ int JobUseTeleport(bot_t* pBot) {
 
       // is there some reason to abort?
       // e.g. took too long, teleport is occupied, or bot is fighting
-      if (pBot->enemy.ptr != nullptr || job_ptr->phase_timer < pBot->f_think_time || BotAllyAtVector(pBot, TeleportCenter, 70.0, false) != nullptr) {
-         BlacklistJob(pBot, JOB_USE_TELEPORT, 6.0);
-         return JOB_TERMINATED;
-      }
+      if(pBot->enemy.ptr)return JOB_TERMINATED;
+      if(job_ptr->phase_timer < pBot->f_think_time)return redirect(2.f);
 
       BotSetFacing(pBot, TeleportCenter);
       BotNavigateWaypointless(pBot);
@@ -685,6 +698,7 @@ int JobUseTeleport(bot_t* pBot) {
          //		(pBot->pEdict->v.origin - job_ptr->object->v.origin).Length(),
          //		pBot->f_think_time);
 
+         vulpine::ai::pauseEntrance(job_ptr->object,pBot->f_think_time,4.f);
          job_ptr->phase = 3;
          return JOB_UNDERWAY;
       }
@@ -700,8 +714,8 @@ int JobUseTeleport(bot_t* pBot) {
          //	UTIL_BotLogPrintf("%s, teleporter at %d is idle, time %f\n",
          //		pBot->name, job_ptr->waypoint, pBot->f_think_time);
 
-         BlacklistJob(pBot, JOB_USE_TELEPORT, random_float(25.0f, 40.0f));
-         return JOB_TERMINATED;
+         pBot->f_pause_time=0;
+         return redirect(6.f);
       }
 
       // no jumping around foo
@@ -735,6 +749,7 @@ int JobUseTeleport(bot_t* pBot) {
          if (pBot->current_wp != -1) {
             //	UTIL_BotLogPrintf("%s, teleported to %d\n", pBot->name, pBot->current_wp);
             pBot->telePair[teleIndex].entrance = job_ptr->object;
+            pBot->telePair[teleIndex].serial = job_ptr->padSerial;
             pBot->telePair[teleIndex].entranceWP = job_ptr->waypoint;
             pBot->telePair[teleIndex].exitWP = pBot->current_wp;
          }
@@ -809,6 +824,7 @@ int JobMaintainObject(bot_t* pBot) {
             return JOB_TERMINATED; // maintenance is uneeded
       }
       else if (std::strcmp("building_dispenser", className) == 0) {
+         if(vulpine::ai::enemyDepot(pBot,job_ptr->object))return JOB_TERMINATED;
          if (job_ptr->object->v.health > 99)
             return JOB_TERMINATED; // maintenance is uneeded
       }
@@ -834,7 +850,7 @@ int JobMaintainObject(bot_t* pBot) {
       if (!VectorsNearerThan(pBot->pEdict->v.origin, job_ptr->object->v.origin, 64.0f)) {
          // if the object is the bot's own sentry gun, avoid the firing arc
          if (job_ptr->object == pBot->sentry_edict && pBot->has_sentry && pBot->sentryWaypoint != -1) {
-            if (waypoints[pBot->sentryWaypoint].flags & W_FL_TFC_SENTRY_180) {
+            if (vulpine::ai::turnSentry(pBot,pBot->sentryWaypoint)) {
                pBot->f_move_speed = pBot->f_max_speed;
                pBot->f_side_speed = 0.0f;
             }
@@ -900,7 +916,7 @@ int JobMaintainObject(bot_t* pBot) {
       if (!VectorsNearerThan(pBot->pEdict->v.origin, job_ptr->object->v.origin, 70.0f)) {
          // if the object is the bot's own sentry gun, avoid the firing arc
          if (job_ptr->object == pBot->sentry_edict && pBot->has_sentry && pBot->sentryWaypoint != -1) {
-            if (waypoints[pBot->sentryWaypoint].flags & W_FL_TFC_SENTRY_180) {
+            if (vulpine::ai::turnSentry(pBot,pBot->sentryWaypoint)) {
                pBot->f_move_speed = pBot->f_max_speed;
                pBot->f_side_speed = 0.0f;
             }
@@ -961,6 +977,8 @@ int JobMaintainObject(bot_t* pBot) {
 int JobBuildSentry(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
 
+   if(!job_ptr->phase && VulpineAutomatic() && pBot->current_team==1 &&
+      !vulpine::profiles::active(pBot) && !VulpineInbound(job_ptr->waypoint))return JOB_TERMINATED;
    if(vulpine::profiles::active(pBot) || (vulpine::ai::red(pBot) && vulpine::ai::window(job_ptr->waypoint)))
       return vulpine::ai::buildWindow(pBot,*job_ptr);
 
@@ -1012,10 +1030,15 @@ int JobBuildSentry(bot_t* pBot) {
                //	WaypointDrawBeam(INDEXENT(1), waypoints[job_ptr->waypoint].origin + Vector(0, 0, 60),
                //		waypoints[aim_index].origin, 10, 2, 250, 250, 250, 200, 10);
 
-               BotSetFacing(pBot, waypoints[aim_index].origin);
+               Vector target=waypoints[aim_index].origin;
+               if(vulpine::ai::redLane(pBot,job_ptr->waypoint))
+                   target=pBot->pEdict->v.origin+pBot->pEdict->v.view_ofs+
+                       vulpine::ai::sentryLine(pBot,job_ptr->waypoint,Vector(0,0,0));
+               BotSetFacing(pBot,target);
 
-               const Vector v_aim = waypoints[aim_index].origin - pBot->pEdict->v.origin;
+               const Vector v_aim = target - pBot->pEdict->v.origin;
                if (BotInFieldOfView(pBot, v_aim) == 0) {
+                  if(!vulpine::ai::projectedRoom(pBot))return JOB_TERMINATED;
                   job_ptr->phase = 1;
                   job_ptr->phase_timer = pBot->f_think_time + 0.5f;
                   FakeClientCommand(pBot->pEdict, "build", "2", nullptr);
@@ -1044,7 +1067,8 @@ int JobBuildSentry(bot_t* pBot) {
 
    // phase 1 - walk backwards for a second whilst trying to start the build
    if (job_ptr->phase == 1) {
-      if (!vulpine::ai::tactics(pBot) && pBot->f_periodicAlertFifth < pBot->f_think_time)
+      if (!vulpine::ai::tactics(pBot) && pBot->f_periodicAlertFifth < pBot->f_think_time &&
+          vulpine::ai::projectedRoom(pBot))
          FakeClientCommand(pBot->pEdict, "build", "2", nullptr);
 
       if(vulpine::ai::tactics(pBot)){
@@ -1101,7 +1125,7 @@ int JobBuildSentry(bot_t* pBot) {
                if(vulpine::ai::tactics(pBot))vulpine::ai::rememberBuild(pBot,job_ptr->waypoint);
 
                // rotate the sentry if necessary
-               if (waypoints[job_ptr->waypoint].flags & W_FL_TFC_SENTRY_180) {
+               if (vulpine::ai::turnSentry(pBot,job_ptr->waypoint)) {
                   //	UTIL_HostSay(pBot->pEdict, 0, "rotating SG"); //DebugMessageOfDoom!
                   FakeClientCommand(pBot->pEdict, "rotatesentry180", nullptr, nullptr);
                   pBot->SGRotated = true;
@@ -1134,7 +1158,7 @@ int JobBuildSentry(bot_t* pBot) {
       if (!VectorsNearerThan(pBot->pEdict->v.origin, pBot->sentry_edict->v.origin, 64.0f)) {
          // if the sentry waypoint has Rotate 180, the sentry faces away
          // from the engineer so it is safe to approach directly
-         if (waypoints[job_ptr->waypoint].flags & W_FL_TFC_SENTRY_180) {
+         if (vulpine::ai::turnSentry(pBot,job_ptr->waypoint)) {
             pBot->f_move_speed = pBot->f_max_speed;
             pBot->f_side_speed = 0.0f;
          }
@@ -1144,6 +1168,8 @@ int JobBuildSentry(bot_t* pBot) {
             const int aim_index = WaypointFindNearestAiming(waypoints[job_ptr->waypoint].origin);
             if (aim_index != -1) {
                Vector sgFacing = waypoints[aim_index].origin - pBot->sentry_edict->v.origin;
+               const int lane=vulpine::ai::redLane(pBot,job_ptr->waypoint);
+               if(lane)sgFacing=waypoints[std::abs(lane)-1].origin-pBot->sentry_edict->v.origin;
                sgFacing.z = 0.0f;
                sgFacing = sgFacing.Normalize();
 
@@ -1835,6 +1861,7 @@ int JobCallMedic(bot_t* pBot) {
 // i.e. go to a health waypoint.
 int JobGetHealth(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
+   if(vulpine::ai::reservedStock(pBot,job_ptr->waypoint))return JOB_TERMINATED;
    if(vulpine::ai::collectNearby(pBot,*job_ptr,pickupInfo::Health))return JOB_UNDERWAY;
 
    // phase zero - go to the waypoint
@@ -1914,6 +1941,7 @@ int JobGetHealth(bot_t* pBot) {
 // i.e. go to an armor waypoint.
 int JobGetArmor(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
+   if(vulpine::ai::reservedStock(pBot,job_ptr->waypoint))return JOB_TERMINATED;
    if(vulpine::ai::collectNearby(pBot,*job_ptr,pickupInfo::Armor))return JOB_UNDERWAY;
 
    // phase zero - go to the waypoint
@@ -1993,8 +2021,14 @@ int JobGetArmor(bot_t* pBot) {
 // i.e. go to an ammo waypoint.
 int JobGetAmmo(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
+   if(vulpine::ai::reservedStock(pBot,job_ptr->waypoint))return JOB_TERMINATED;
    if(vulpine::ai::engineer(pBot) && !vulpine::ai::needsSupplies(pBot))return JOB_TERMINATED;
-   if(vulpine::ai::collectNearby(pBot,*job_ptr,pickupInfo::Ammo))return JOB_UNDERWAY;
+   const int local=vulpine::ai::engineer(pBot) && vulpine::ai::liveGun(pBot)?vulpine::ai::localStock(pBot):-1;
+   if(local>=0 && job_ptr->waypoint!=local){
+       job_ptr->phase=0;job_ptr->waypoint=local;job_ptr->phase_timer=0;
+       pBot->branch_waypoint=-1;
+   }
+   if(local<0 && vulpine::ai::collectNearby(pBot,*job_ptr,pickupInfo::Ammo))return JOB_UNDERWAY;
    if(vulpine::ai::engineer(pBot) && vulpine::ai::collectRoomMetal(pBot,*job_ptr))return JOB_UNDERWAY;
 
    // phase zero - go to the waypoint
@@ -2002,11 +2036,11 @@ int JobGetAmmo(bot_t* pBot) {
       // check if the bot has arrived
       if (pBot->current_wp == job_ptr->waypoint && VectorsNearerThan(waypoints[job_ptr->waypoint].origin, pBot->pEdict->v.origin, 20.0)) {
          job_ptr->phase = 1;
-         job_ptr->phase_timer = pBot->f_think_time + (vulpine::ai::engineer(pBot)?(vulpine::ai::upgrading(pBot)?5.8f:2.2f):random_float(7.0f, 15.0f));
+         job_ptr->phase_timer = pBot->f_think_time + (vulpine::ai::engineer(pBot)?((local>=0 || vulpine::ai::upgrading(pBot))?5.8f:2.2f):random_float(7.0f, 15.0f));
          return JOB_UNDERWAY;
       } // not there yet
       pBot->goto_wp = job_ptr->waypoint;
-      if (!BotNavigateWaypoints(pBot, false) && !BotSetAlternativeGoalWaypoint(pBot, job_ptr->waypoint, W_FL_AMMO)) {
+      if (!BotNavigateWaypoints(pBot, false) && (local>=0 || !BotSetAlternativeGoalWaypoint(pBot, job_ptr->waypoint, W_FL_AMMO))) {
          if(vulpine::ai::upgrading(pBot)){
             vulpine::ai::supply[pBot-bots]={pBot->f_think_time+8,job_ptr->waypoint,0};
             BlacklistJob(pBot, JOB_GET_AMMO, .45f);
@@ -2033,6 +2067,10 @@ int JobGetAmmo(bot_t* pBot) {
    if (job_ptr->phase == 1) {
       if(vulpine::ai::engineer(pBot) && job_ptr->phase_timer<pBot->f_think_time) {
          vulpine::ai::supply[pBot-bots]={pBot->f_think_time+10,job_ptr->waypoint,pBot->f_think_time+3};
+         if(vulpine::ai::liveGun(pBot) && !vulpine::ai::upgradeTrip(pBot)){
+            vulpine::ai::waves[pBot-bots].backUntil=pBot->f_think_time+6;
+            pBot->f_pause_time=0;
+         }
          return JOB_TERMINATED;
       }
       // left the waypoint for any reason?
@@ -2092,10 +2130,11 @@ int JobDisguise(bot_t* pBot) {
 
    // is it time to pick a new disguise?
    if (pBot->disguise_state == DISGUISE_NONE) {
-      static const int disguiseList[] = {
-         1, 2, 3, 4, 5, 6, 7, 8
-      };
-      const int new_disguise = disguiseList[random_long(0, 6)];
+      const int new_disguise=vulpine::ai::disguiseChoice(pBot);
+      if(!new_disguise){
+         BlacklistJob(pBot,JOB_DISGUISE,1.0f);
+         return JOB_TERMINATED;
+      }
 
       char choice[32];
       snprintf(choice, sizeof(choice), "%d", new_disguise);
@@ -2210,6 +2249,11 @@ int JobFeignAmbush(bot_t* pBot) {
 
 // This function handles bot behaviour for the JOB_SNIPE job.
 int JobSnipe(bot_t* pBot) {
+   if(vulpine::ai::engineerRounds(pBot,TF_WEAPON_SNIPERRIFLE)==0){
+      pBot->f_snipe_time=0;
+      pBot->pEdict->v.button&=~IN_ATTACK;
+      return JOB_TERMINATED;
+   }
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
 
    // minimum time to charge rifle based on skill level
@@ -2493,6 +2537,7 @@ int JobDefendFlag(bot_t* pBot) {
 // This function handles bot behaviour for the JOB_GET_FLAG job.
 // This job makes the bot go to flag waypoints in order to collect a flag.
 int JobGetFlag(bot_t* pBot) {
+   if(!vulpine::ai::flagJobCurrent(pBot,pBot->job[pBot->currentJob],JOB_GET_FLAG))return JOB_TERMINATED;
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
 
    // phase zero - go to the flag waypoint
@@ -2654,7 +2699,9 @@ int JobHarrassDefense(bot_t* pBot) {
 // This function handles bot behaviour for the JOB_ROCKET_JUMP job.
 int JobRocketJump(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
-   if (job_ptr->phase < 3 && (!vulpine::ai::rocketAllowed(pBot, job_ptr->waypoint) ||
+   if (job_ptr->phase < 3 && (!vulpine::ai::indexOK(job_ptr->waypoint) ||
+       !vulpine::ai::legacyJump(pBot,pBot->pEdict->v.origin,waypoints[job_ptr->waypoint].origin) ||
+       !vulpine::ai::rocketAllowed(pBot, job_ptr->waypoint) ||
        !vulpine::ai::landingOpen(pBot,pBot->pEdict->v.origin,waypoints[job_ptr->waypoint].origin,260.f))) return JOB_TERMINATED;
 
    // always head towards the rocket jump waypoint
@@ -2759,7 +2806,14 @@ int JobRocketJump(bot_t* pBot) {
 int JobConcussionJump(bot_t* pBot) {
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
    auto& v=pBot->pEdict->v;
-   if(!vulpine::ai::indexOK(job_ptr->waypointTwo))return JOB_TERMINATED;
+   if(!vulpine::ai::indexOK(job_ptr->waypointTwo) ||
+      (job_ptr->phase<2 && (vulpine::ai::boostBlocked(pBot,v.origin) ||
+       !vulpine::ai::indexOK(job_ptr->waypoint) ||
+       !vulpine::ai::legacyJump(pBot,job_ptr->phase==0 ? waypoints[job_ptr->waypoint].origin : v.origin,
+          waypoints[job_ptr->waypointTwo].origin)))){
+      if(job_ptr->phase==1)FakeClientCommand(pBot->pEdict,"-gren2","101",nullptr);
+      return JOB_TERMINATED;
+   }
 
    // stop the bot from taking any route variations during this job
    pBot->f_side_route_time = pBot->f_think_time + 5.0f;
@@ -2890,16 +2944,16 @@ int JobDetpackWaypoint(bot_t* pBot) {
       // you can only detpack while touching land beneath you
       if (pBot->pEdict->v.flags & FL_ONGROUND) {
          vulpine::ai::markBreach(pBot);
-         FakeClientCommand(pBot->pEdict, "+det20", nullptr, nullptr);
+         FakeClientCommand(pBot->pEdict, "+det5", nullptr, nullptr);
 
          // find somewhere to run away to
          if (pBot->current_team > -1 && pBot->current_team < MAX_TEAMS && spawnAreaWP[pBot->current_team] != -1)
             job_ptr->waypoint = spawnAreaWP[pBot->current_team];
 
          job_ptr->phase = 2;
-         job_ptr->phase_timer = pBot->f_think_time + random_float(12.0f, 16.0f);
-
-         //	UTIL_HostSay(pBot->pEdict, 0, "DETPACKING NOW");  //DebugMessageOfDoom!
+         // Fallback if the game never reports a live charge. The normal
+         // cover plan takes over as soon as our own entity is confirmed.
+         job_ptr->phase_timer = pBot->f_think_time + WEAP_DETPACK_SETTIME + vulpine::ai::breachFuse + .35f;
       }
       else if (job_ptr->phase_timer < pBot->f_think_time)
          return JOB_TERMINATED; // took too long
@@ -3443,6 +3497,7 @@ int JobAttackBreakable(bot_t* pBot) {
 // This function handles bot behaviour for the JOB_ATTACK_TELEPORT job.
 // i.e. the bot has seen an enemy teleporter and now wants to destroy it.
 int JobAttackTeleport(bot_t* pBot) {
+   if(!vulpine::ai::hostilePad(pBot,pBot->job[pBot->currentJob].object))return JOB_TERMINATED;
    job_struct* job_ptr = &pBot->job[pBot->currentJob];
 
    // phase zero - set a waypoint near the Teleport

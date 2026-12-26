@@ -1244,6 +1244,77 @@ void Compiler::tactics(Graph &g) {
         }
         g.objectives[k] = job;
     }
+    // A Red gun must cover an inbound Blue lane. An objective marker
+    // describes the destination only. On CTF maps it can even be behind
+    // the post. Keep a separate projection for Red so shared posts and
+    // maps with team swaps retain the original Blue build direction.
+    for (int phase=0;phase<(g.staged?int(g.objectives.size()):1);++phase){
+        for(int blue=0;blue<=(g.switching?1:0);++blue){
+            int group=g.staged?g.objectives[phase].group:0,goalNode=-1,flagNode=-1;
+            for(int k=0;k<int(g.objectives.size());++k){
+                const auto& obj=g.objectives[k];
+                if(!obj.reachable || (g.staged && k!=phase) || obj.team!=blue)continue;
+                auto original=[&](int id){return id<n?id:a[id].links.front();};
+                flagNode=original(obj.flag);
+                goalNode=original(!g.staged && g.objectives.size()>1?obj.flag:obj.cap);
+                break;
+            }
+            vector<int> dist(n,INT_MAX);
+            Q q;
+            auto seed=[&](int i){if(dist[i]){dist[i]=0;q.push({0,i});}};
+            for(auto s:g.starts)
+                if(s.team==blue && (!group || s.group==group))seed(s.index);
+            if(q.empty() && g.staged && flagNode>=0)seed(flagNode);
+            if(q.empty())for(auto s:g.starts)if(s.team==blue)seed(s.index);
+            if(q.empty())continue;
+            while(!q.empty()){
+                const auto [cost,i]=q.top();q.pop();
+                if(cost!=dist[i])continue;
+                for(int j:a[i].links){
+                    if(j>=n || !passable(g,i,j,blue,phase))continue;
+                    int next=cost+std::max(1,int(length(a[j].pos-a[i].pos)));
+                    if(next<dist[j]){dist[j]=next;q.push({next,j});}
+                }
+            }
+            const auto onward=goalNode<0?vector<int>{}:costs(goalNode,true);
+            for(int i=0;i<n;++i){
+                auto& post=a[i];
+                if(!(post.flags&sentry) || (post.side<0?blue!=0:post.side==blue) ||
+                   (post.phase>=0 && post.phase!=phase))continue;
+                float best=-huge;
+                for(int j=0;j<n;++j){
+                    if(dist[j]==INT_MAX || (a[j].flags&ladder) || dist[j]+80>=dist[i])continue;
+                    Vec axis=a[j].pos-post.pos;
+                    const float range=xy(axis);
+                    if(range<172 || range>1010 || std::abs(axis.z)>.6f*range)continue;
+                    float advance=dist[i]==INT_MAX?range:std::min(range,float(dist[i]-dist[j]));
+                    float score=advance-.35f*std::abs(range-590.f)-.45f*std::abs(axis.z);
+                    if(goalNode>=0 && dist[goalNode]<INT_MAX && onward[j]<INT_MAX)
+                        score-=.35f*std::clamp(dist[j]+onward[j]-dist[goalNode],0,940);
+                    axis.z=0;axis=axis*(1.f/range);
+                    for(int sign:{1,-1}){
+                        const float value=score+(sign>0?28.f:0.f);
+                        if(value<=best)continue;
+                        Vec base;
+                        if(!stand(post.pos+axis*(64.f*sign),base,6) || !drySupport(base,21) ||
+                           !walk(post.pos,base) || !clear(base+up(8),a[j].pos+up(8)) ||
+                           !clear(base,base+axis*96))continue;
+                        bool blocked=false;
+                        for(const auto& box:nobuild)blocked|=box.contains(base,24,36);
+                        for(const auto& s:g.starts)blocked|=length(base-a[s.index].pos)<120;
+                        for(const auto& o:g.objectives)
+                            blocked|=length(base-a[o.cap].pos)<115 || length(base-a[o.flag].pos)<98;
+                        if(blocked)continue;
+                        if(post.refill>=0 && goalNode>=0 &&
+                           (length(base-a[post.refill].pos)<70 ||
+                            !clear(base+up(22),a[goalNode].pos+up(22))))continue;
+                        best=value;
+                        post.inbound=sign*(j+1);
+                    }
+                }
+            }
+        }
+    }
 }
 bool validName(const char *map) {
     if (!map || !*map || std::strlen(map) > 31 || std::strstr(map, ".."))
@@ -1270,7 +1341,7 @@ static bool absent(const char *name) {
 bool missingBoth(const char *fwp, const char *wpt) {
     return absent(fwp) && absent(wpt);
 }
-// Only this private, checksummed format is ever written. Names ending in
+// Only the private, checksummed navigation format is written here. Names ending in
 // .fwp or .wpt cannot pass the output check, even from a mistaken caller.
 static bool cacheName(const char *path) {
     if (!path || std::strlen(path) < 6 || std::strlen(path) > 240)
@@ -1295,7 +1366,7 @@ struct Stream {
         return value;
     }
 };
-static constexpr uint32_t magic = 0x56414e56, format = 8;
+static constexpr uint32_t magic = 0x56414e56, format = 9;
 static bool readCache(const char *path, uint32_t id, Graph &g) {
     if (!cacheName(path))
         return false;
@@ -1329,6 +1400,8 @@ static bool readCache(const char *path, uint32_t id, Graph &g) {
         a.phase = s.read<int>();
         a.side=s.read<int>();
         a.refill=s.read<int>();
+        a.inbound=s.read<int>();
+        if(a.inbound>count || a.inbound< -count)return false;
         if(a.side< -1 || a.side>1)return false;
         const int mask = 3 | teamOnly | ladder | ammo | health | armor | sniper | sentry | reverse | aim |
                          check | pipe | defend | entrance | exitPad;
@@ -1349,6 +1422,12 @@ static bool readCache(const char *path, uint32_t id, Graph &g) {
         for (int i : a.links)
             if (!index(i) || length(a.pos - local.nodes[i].pos) > 800)
                 return false;
+    for(int i=0;i<count;++i){
+        const auto& node=local.nodes[i];
+        if(!node.inbound)continue;
+        const int j=std::abs(node.inbound)-1;
+        if(!(node.flags&sentry) || j==i || local.nodes[j].flags&(aim|ladder))return false;
+    }
     for(const auto& node:local.nodes)
         if(node.refill != -1 && (!(node.flags&sentry) || !index(node.refill) ||
            !(local.nodes[node.refill].flags&ammo)))return false;
@@ -1392,6 +1471,45 @@ static bool readCache(const char *path, uint32_t id, Graph &g) {
     g = std::move(local);
     return true;
 }
+// Stage the entire file in the same directory. A failed write, close or
+// replacement must leave the previous cache intact.
+template<class CanCommit>
+static bool replaceCache(const char *path, const void *data, size_t size, CanCommit canCommit) {
+#ifdef _WIN32
+    string tmp = string(path) + "." + std::to_string(GetCurrentProcessId()) + ".tmp";
+    HANDLE h = CreateFileA(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD done = 0;
+    bool ok = WriteFile(h, data, DWORD(size), &done, nullptr) && done == size;
+    if (CloseHandle(h) && ok && canCommit() && MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING))
+        return true;
+    DeleteFileA(tmp.c_str());
+#else
+    string tmp = string(path) + ".XXXXXX";
+    int fd = mkstemp(tmp.data());
+    if (fd < 0)
+        return false;
+    bool ok = write(fd, data, size) == ssize_t(size);
+    if (close(fd) == 0 && ok && canCommit() && std::rename(tmp.c_str(), path) == 0)
+        return true;
+    std::remove(tmp.c_str());
+#endif
+    return false;
+}
+bool writeLaunchCache(const char *path, const char *data, size_t size) {
+    const size_t n = path ? std::strlen(path) : 0;
+    if (n <= 7 || std::strcmp(path + n - 7, ".launch") || !size)
+        return false;
+    // A writable parent can allow replacement of a read-only file. Respect
+    // the existing file's permissions as well, without truncating it.
+    if (!absent(path)) {
+        auto f = std::fopen(path, "r+b");
+        if (!f || std::fclose(f))
+            return false;
+    }
+    return replaceCache(path, data, size, [] { return true; });
+}
 static void writeCache(const char *path, const Graph &g, const char *fwp, const char *wpt) {
     if (!cacheName(path))
         return;
@@ -1412,6 +1530,7 @@ static void writeCache(const char *path, const Graph &g, const char *fwp, const 
         s.add(a.phase);
         s.add(a.side);
         s.add(a.refill);
+        s.add(a.inbound);
         s.add(int(a.links.size()));
         for (int i : a.links)
             s.add(uint16_t(i));
@@ -1437,26 +1556,7 @@ static void writeCache(const char *path, const Graph &g, const char *fwp, const 
     s.add(fingerprint(s.bytes.data(), s.bytes.size()));
     if (s.bytes.size() >= 512 * 1024 || !missingBoth(fwp, wpt))
         return;
-#ifdef _WIN32
-    string tmp = string(path) + "." + std::to_string(GetCurrentProcessId()) + ".tmp";
-    HANDLE h =
-        CreateFileA(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE)
-        return;
-    DWORD done = 0;
-    bool ok = WriteFile(h, s.bytes.data(), DWORD(s.bytes.size()), &done, nullptr) && done == s.bytes.size();
-    CloseHandle(h);
-    if (!ok || !missingBoth(fwp, wpt) || !MoveFileExA(tmp.c_str(), path, MOVEFILE_REPLACE_EXISTING))
-        DeleteFileA(tmp.c_str());
-#else
-    string tmp = string(path) + ".XXXXXX";
-    int fd = mkstemp(tmp.data());
-    if (fd < 0)
-        return;
-    bool ok = write(fd, s.bytes.data(), s.bytes.size()) == ssize_t(s.bytes.size());
-    if (close(fd) || !ok || !missingBoth(fwp, wpt) || std::rename(tmp.c_str(), path))
-        std::remove(tmp.c_str());
-#endif
+    replaceCache(path, s.bytes.data(), s.bytes.size(), [=] { return missingBoth(fwp, wpt); });
 }
 Result load(const char *fwp, const char *wpt, const char *cache, const Byte *data, size_t bytes,
             Graph &out) {

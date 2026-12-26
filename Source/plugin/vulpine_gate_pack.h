@@ -1,7 +1,8 @@
+// Modified for Vulpine on 2026-12-25.
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Opening defense. Use server time and real solid brushes. No changes to
 // door state, player velocity, ammunition, or the detpack entity.
-// Only a timed opening gets the five-second command. The fuse starts
+// Gate defense has its own five-second timing. The fuse starts
 // after the Demoman finishes planting. Keep the door travel allowance
 // in the blast target, not in the time spent standing still.
 constexpr float gateSetTime=float(WEAP_DETPACK_SETTIME);
@@ -82,8 +83,10 @@ inline float dropGateLag(const edict_t& door,Vector spot,float delay){
     const float fall=std::sqrt(2.f*height/gravity);
     return std::max(delay,fall+std::clamp(gpGlobals->frametime,.01f,.10f));
 }
+inline int gateGoal(){return dualGate()?vulpine::profiles::map.home[0]:longGoal();}
 inline bool gateDefense(const bot_t* b){
     if(usesDamLayout())return b->current_team==1 && stageIndex()>=0;
+    if(vulpine::profiles::available() && dualGate())return b->current_team==1;
     return vulpine::profiles::available() && (vulpine::profiles::map.kind==vulpine::profiles::Assault || vulpine::profiles::map.kind==vulpine::profiles::Shared)
         && vulpine::profiles::map.attacker>=0 && vulpine::profiles::map.attacker<=1 && b->current_team==1-vulpine::profiles::map.attacker;
 }
@@ -93,6 +96,15 @@ inline bool gateSide(const edict_t* e,int stage,int goal,Vector& out,const char*
     const auto& v=e->v;
     if(!v.targetname || !closedGate(e))return false;
     const char* name=STRING(v.targetname);
+    // A later relay (for example a bypass) cannot re-arm a different exit.
+    if(direct && std::strncmp(direct,name,64))return false;
+    if(intakeGraph() && !std::strcmp(name,"gate2")){
+        // Only the two door leaves span the walking lane. The underwater
+        // seal shares their targetname, and the lifted leaves stay solid.
+        if(goal!=4 || std::fabs((v.absmin.x+v.absmax.x)*.5f)>=12 ||
+           v.absmin.z>=wp(226).z+36.f || v.absmax.z<=wp(226).z)return false;
+        out=Vector(1,0,0);return true;
+    }
     const auto& c=gateTime::clock;
     Vector size=v.absmax-v.absmin,mid=(v.absmin+v.absmax)*.5f;
     if(stage>=0 && stage<3 && (c.map==gateTime::Dust || c.map==gateTime::Dam)){
@@ -115,7 +127,9 @@ inline bool gateSide(const edict_t* e,int stage,int goal,Vector& out,const char*
               !std::strstr(name,"barrier") && !std::strstr(name,"Barrier"))))return false;
     // Custom A/D maps need an actual countdown AND a gate crossing on
     // the active attacking route. Ignore spawn doors and remote shortcuts.
-    int team=vulpine::profiles::map.attacker,at=vulpine::profiles::map.home[team];
+    int team=dualGate()?0:vulpine::profiles::map.attacker;
+    if(team<0 || team>1)return false;
+    int at=dualGate()?vulpine::profiles::map.goal[0]:vulpine::profiles::map.home[team];
     if(!indexOK(at))return false;
     const Vector home=wp(at);
     const bool hatch=size.z<=64 && std::min(size.x,size.y)>size.z && std::min(size.x,size.y)>=64;
@@ -152,7 +166,7 @@ inline void confirmOpening(const bot_t* b){
     const float now=b->f_think_time;
     if(c.map!=gateTime::Other || now<=c.opening || now>gateLastStart(c.pendingUntil) ||
        now<c.nextSearch || c.count>=32 || !gateDefense(b))return;
-    const int goal=longGoal();
+    const int goal=gateGoal();
     if(!indexOK(goal))return;
     c.nextSearch=now+.5f;
     const gateTime::Countdown::Output* match=nullptr;
@@ -180,7 +194,7 @@ inline bool currentOpening(const Pack& q){
     auto& c=gateTime::clock;
     return closedGate(q.gate) && q.gate->serialnumber==q.gateSerial &&
         c.stage==q.openingStage && std::fabs(c.opening-q.opening)<1.5f &&
-        q.goal==longGoal();
+        q.goal==gateGoal();
 }
 inline bool gateCrowded(const bot_t* b,Vector site){
     for(int i=1;i<=gpGlobals->maxClients;++i){
@@ -323,7 +337,7 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
     int stage=padIndex(defendedPad(b));
     if(c.stage>=0 && stage>=0 && c.stage!=stage)return false;
     if(stage<0)stage=c.stage;
-    q.goal=longGoal();
+    q.goal=gateGoal();
     if(!indexOK(q.goal))return false;
     const int team=b->current_team;
     const int start=vulpine::profiles::usable(access,team)?access:b->current_wp;
@@ -343,6 +357,8 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
                    std::fabs(state[j].last-b->f_think_time)<1)covered=true;
             Vector mid=(e->v.absmin+e->v.absmax)*.5f;
             Vector half=(e->v.absmax-e->v.absmin)*.5f;
+            const bool ladderMouth=c.map==gateTime::Dust && stage==0 && std::fabs(mid.y-2736)<16;
+            if(covered && c.map==gateTime::Dust)continue;
             const bool hatch=axis.z<0;
             const bool lift=!hatch && queueLift(stage,*e);
             Vector tangent(-axis.y,axis.x,0);
@@ -355,13 +371,18 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
                 Vector step=wp(i),d=step-face;
                 float away=DotProduct(axis,d);
                 if(hatch ? (away<64 || away>700 || d.Length2D()>235) :
-                   (away<12 || away>505 || std::fabs(d.z)>half.z+60 ||
+                   (away<12 || away>505 || std::fabs(d.z)>half.z+(ladderMouth?194:60) ||
                     std::fabs(DotProduct(d,tangent))>width+185))continue;
                 if(!vulpine::profiles::usable(i,team) || (waypoints[i].flags&(W_FL_LADDER|W_FL_CROUCH|W_FL_LIFT)))continue;
                 int path=WaypointDistanceFromTo(start,i,team);
                 if(path<0 || !route(start,i,team))continue;
                 Vector foot,n;
                 if(!terrain(b,step,foot,n) || std::fabs(foot.z-step.z)>26)continue;
+                if(ladderMouth && i==9 && num_waypoints==713){
+                    Vector top=wp(15);
+                    if(!firingWalk(b,foot,top,gateLeg) || !firingWalk(b,top,foot,gateLeg))continue;
+                    foot=top;
+                }
                 for(float offset:{0.f,-.78f,.78f}){
                     Vector at=face+tangent*(offset*width);
                     // The Red approach starts high on the slope. Using
@@ -373,13 +394,14 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
                     // blocks the stance through the door, try farther out.
                     for(float back:{gateStand,44.f,56.f,68.f,88.f,104.f,128.f,156.f,184.f}){
                         if(hatch && back!=88.f)continue;
+                        if(ladderMouth && back<156)continue;
                         // A refused set can mean a packed doorway, even
                         // if the blocking player has since moved on.
                         if(q.declined && back<56.f)continue;
                         Vector want=hatch?at:at+axis*back,spot;
                         float walk=(want-foot).Length2D();
                         float rank=back+walk*.105f+std::fabs(offset)*11+path*.001f;
-                        if(covered)rank+=145;
+                        if(covered)rank+=360;
                         if(preferred && preferred!=e)rank+=180;
                         if(rank>=best || walk>gateLeg)continue;
                         if(!gateFloor(b,want,spot)){
@@ -392,7 +414,9 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
                         if(lift && !coversQueue(e,spot,axis,tangent*(.8f*width),depth))continue;
                         Vector mouth=hatch?Vector(at.x,at.y,face.z-6):at+axis*6;
                         if(!hatch)mouth.z=std::clamp(spot.z,e->v.absmin.z+6,e->v.absmax.z-6);
-                        if(!clear(spot,mouth))continue;
+                        if(ladderMouth){
+                            if(std::fabs(spot.z+220)>12 || !clear(spot,Vector(-2050,2736,-226)))continue;
+                        }else if(!clear(spot,mouth))continue;
                         int refugeID=refuge(i,spot-Vector(0,0,25),team,nullptr,nullptr,-1,true);
                         if(refugeID<0)continue;
                         Pack pick{};
@@ -400,7 +424,7 @@ inline bool planOpening(bot_t* b,Pack& q,const edict_t* preferred=nullptr,int ac
                         pick.goal=q.goal;pick.longFuse=true;pick.opening=c.opening;pick.openingStage=c.stage;
                         pick.node=i;pick.cover=refugeID;pick.point=pick.drop=spot;pick.gateEntry=foot;
                         pick.travel=(path+walk)/std::max(95.f,gatePace(b));
-                        pick.gateDelay=hatch?dropGateLag(*e,spot,delay):delay;
+                        pick.gateDelay=ladderMouth?1.8f:hatch?dropGateLag(*e,spot,delay):delay;
                         if(!gateEscape(b,pick,spot,true))continue;
                         pick.declined=q.declined;
                         q=pick;best=rank;

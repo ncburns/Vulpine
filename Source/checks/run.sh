@@ -1,5 +1,5 @@
 #!/bin/bash
-# Vulpine 1.0.1 native gameplay checks
+# Vulpine 1.0.2 native gameplay checks
 set -eu
 base="$(cd "$(dirname "$0")" && pwd)"
 src=$base/../plugin

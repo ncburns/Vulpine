@@ -21,6 +21,7 @@ inline bool spyRunway(bot_t* b,Move& m){
     int cap=usesDamLayout()?active(W_FL_TFC_FLAG_GOAL):vulpine::profiles::map.destination(b->current_team);
     if(!vulpine::profiles::usable(cap,b->current_team) || (underway && (cap!=m.land || now>m.prime+3.92f)))return abort();
     auto here=standing(v);
+    if(boostBlocked(b,here))return abort();
     if(!underway){
         int job=BufferedJobIndex(b,JOB_PICKUP_FLAG);
         if(job<0 || !spyPickup(b,b->job[job]))return false;
@@ -31,7 +32,7 @@ inline bool spyRunway(bot_t* b,Move& m){
            !terrain(b,f->v.origin,takeoff,n) || n.z<.90f ||
            std::fabs(f->v.origin.z-takeoff.z)>48 ||
            (wp(cap)-takeoff).Length2D()<245.f ||
-           !cleanLaunch(b,takeoff,126) || !cleanLaunch(b,here,112))return false;
+           boostBlocked(b,takeoff) || !jumpHeadroom(b,takeoff) || !cleanLaunch(b,takeoff,126) || !cleanLaunch(b,here,112))return false;
         Vector to=takeoff-here;
         float dist=to.Length2D();
         const float pace=runningSpeed(b);
@@ -43,7 +44,8 @@ inline bool spyRunway(bot_t* b,Move& m){
                !firingWalk(b,wp(j.waypoint),takeoff))return false;
         }
         float height=capArc(b,takeoff,wp(cap),HandFrag,&m.bow);
-        if(height<=0 || !landingOpen(b,takeoff,wp(cap),height))return false;
+        if(height<=0 || !landingOpen(b,takeoff,wp(cap),height) || (!b->current_team &&
+           (!clearRunway(b,takeoff,wp(cap)) || !arcClear(b,takeoff,wp(cap),height))))return false;
         m.shortOf=Vector(0,0,0);
         m.mode=SpyPickupJump;m.from=j.waypoint;m.land=cap;m.boost=HandFrag;
         m.pickup=f;m.pickSerial=f->serialnumber;m.pickPoint=f->v.origin;
@@ -71,6 +73,7 @@ inline bool spyRunway(bot_t* b,Move& m){
         // Allow one sensor update between the game touch and bot_has_flag.
         steer(b,wp(cap),runningSpeed(b));return true;
     }
+    if(spyExposed(b,f->v.origin))return abort();
     if(b->disguise_state!=DISGUISE_COMPLETE || (f->v.effects&EF_NODRAW) || !f->v.solid ||
        (f->v.origin-m.pickPoint).Length()>18 || age>3.78f || !cleanLaunch(b,m.start,112))return abort();
     float remaining=(here-m.start).Length2D(),speed=runningSpeed(b);

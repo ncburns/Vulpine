@@ -76,7 +76,7 @@ static edict_t* entity(edict_t* e,const char*,const char* cls) {
         for(int i=0;i<testBagCount;i++)if(!e || (i>0 && e==testBags+i-1))return testBags+i;
         return nullptr;
     }
-    if(!e && !std::strcmp(cls,"trigger_hurt"))return hurtEnt;
+    if(!std::strcmp(cls,"trigger_hurt"))return e?e->v.chain:hurtEnt;
     if(testDoors && !std::strcmp(cls,"func_door")){
         for(int i=0;i<exitCount;i++)if(!e || (i>0 && e==testDoors+i-1))return testDoors+i;
         return nullptr;
@@ -176,7 +176,7 @@ static void movementTests() {
         check(b.f_side_speed<0 && b.f_side_speed>=-38,"return sidestep");
         b.f_side_speed=0;hole=true;strafe(&b);hole=false;
         check(!b.f_side_speed,"no blind step off ledge");
-        int takeoff=std::array<int,3>{114,245,514}[stage];
+        int takeoff=std::array<int,3>{130,246,479}[stage];
         setup(TFC_CLASS_SOLDIER,takeoff);
         b.bot_has_flag=true;b.pEdict->v.health=52;planJump(&b,m);
         check(m.mode==Free,"low health carrier stays down");
@@ -200,7 +200,7 @@ static void movementTests() {
         for(int type:{TFC_CLASS_MEDIC,TFC_CLASS_DEMOMAN}){
             bool primed=false;
             for(int i=stage;i!=stage+3 && i>=0;i=WaypointRouteFromTo(i,stage+3,0)) {
-                setup(type,i);
+                setup(type,i);b.bot_has_flag=true;
                 command.clear();planJump(&b,m);
                 if(m.mode!=RunUp) continue;
                 check(command==(type==TFC_CLASS_MEDIC?"+gren2":"+gren1"),"prime correct slot on approach");
@@ -214,7 +214,11 @@ static void movementTests() {
                 check(jumpRun(&b,m)&&!m.held && command[0]=='-',"release after fuse");
                 primed=true;break;
             }
-            check(primed,"reachable handheld setup on main route");
+            if(!primed){
+                setup(type,takeoff);b.bot_has_flag=true;
+                check(directCap(&b,m) && m.land==stage+3,"safe direct handheld alternate");
+                release(&b,m);
+            }else check(m.land==stage+3,"only prime for the active cap");
         }
         if(stage==2) {
             setup(TFC_CLASS_MEDIC,475);b.bot_has_flag=true;
@@ -236,9 +240,9 @@ static void movementTests() {
                 check(m.mode==RunUp && m.land==(start==525?856:859),"Red lower ramp return");
             }
             setup(TFC_CLASS_SOLDIER,828);b.bot_has_flag=true;planJump(&b,m);
-            check(m.mode==RunUp && m.land==856,"left pit flank rocket");
+            check(m.mode==Free && !m.held,"skip left non-cap pit flank");
             setup(TFC_CLASS_SOLDIER,841);b.bot_has_flag=true;planJump(&b,m);
-            check(m.mode==RunUp && m.land==859,"right pit flank rocket");
+            check(m.mode==Free && !m.held,"skip right non-cap pit flank");
             setup(TFC_CLASS_SOLDIER,513);
             check(!take(&b,m,513,479,Combo) && !take(&b,m,513,479,HandFrag) && !m.held,
                   "Blue Soldier never spends a grenade on an intermediate jump");

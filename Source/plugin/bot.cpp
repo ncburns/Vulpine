@@ -1,3 +1,5 @@
+// Modified for Vulpine on 2026-12-25.
+// Modified for Vulpine on 2026-12-24.
 // Modified for Vulpine 1.0.1, 2026-12-20. Automatic navigation for maps without waypoint files.
 // This is an open source non-commercial project. Dear PVS-Studio, please check it.
 // PVS-Studio Static Code Analyzer for C, C++, C#, and Java: http://www.viva64.com
@@ -44,6 +46,13 @@
 // Vulpine bot tactics, 2026-12-18
 #include "vulpine_tactics.h"
 #include "vulpine_motion.h"
+void VulpineSampleLaunchInput(){
+    vulpine::ai::sampleCarrier(vulpine::ai::boostTeam,gpGlobals->time);
+}
+void VulpineSentryLoss(bot_t* b,edict_t* killer,const char* name){
+    vulpine::ai::rememberLane(b,killer,name);
+    vulpine::ai::sentryLoss(b,killer,name);
+}
 bool VulpineAdvanceAfterAssessment(bot_t* b){return vulpine::ai::advanceBlue(b);}
 #include "bot_neuralnet.h"
 #include "bot_ga.h"
@@ -351,6 +360,7 @@ void BotSpawnInit(bot_t* pBot) {
 
 	pBot->f_shoot_time = gpGlobals->time;
 	pBot->hw = {-1, -1, 0, 0.f};
+	pBot->combatClips.fill(0);
 	pBot->f_primary_charging = -1.0f;
 	pBot->f_secondary_charging = -1.0f;
 	pBot->charging_weapon_id = 0;
@@ -1053,6 +1063,7 @@ void BotCreate(edict_t* pPlayer, const char* arg1, const char* arg2, const char*
 // This function is responsible for getting bots to spot nearby objects of
 // interest and collect or use them.
 void BotFindItem(bot_t* pBot) {
+    bool scannedPads=false;
 	// check if the bot can see a flag
 	BotFlagSpottedCheck(pBot);
 
@@ -1254,90 +1265,9 @@ void BotFindItem(bot_t* pBot) {
 
 			// check if line of sight to object is not blocked (i.e. visible)
 			if (BotCanSeeOrigin(pBot, vecEnd)) {
-				// check if entity is a back pack dropped by a player
-				if (std::strcmp("tf_ammobox", item_name) == 0) {
-					if (pent->v.owner == nullptr
-						&& (pBot->ammoStatus != AMMO_UNNEEDED
-							|| (pEdict->v.playerclass == TFC_CLASS_ENGINEER
-								&& pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < PC_ENGINEER_MAXAMMO_CELL)))
-						can_pickup = true;
-				}
-				// check if entity is a back pack
-				else if (std::strcmp("item_tfgoal", item_name) == 0) {
-					if (pent->v.owner != nullptr || pent->v.model == 0)
-						continue;
-					// engineers always want backpacks for metal
-					if (pBot->ammoStatus == AMMO_UNNEEDED
-						&& !(pEdict->v.playerclass == TFC_CLASS_ENGINEER
-							 && pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < PC_ENGINEER_MAXAMMO_CELL))
-						continue;
-
-					// check if the item is not visible
-					// (i.e. has not respawned)
-					if (pent->v.effects & EF_NODRAW)
-						continue;
-
-					char mdlname[32] = "";
-					char temp[255];
-					for (char &i : temp) {
-						i = '\0';
-					}
-
-					std::strcpy(temp, STRING(pent->v.model));
-
-					if (std::strlen(temp) >= 8)
-						std::strncpy(mdlname, temp + (static_cast<int>(std::strlen(temp)) - 8), 4);
-					else
-						continue;
-
-					// ignore the item if it's not a backpack
-					if (std::strcmp(mdlname, "pack") != 0)
-						continue;
-
-					// ignore this item if it's on an unavailable waypoint
-					const int nearestWP = WaypointFindNearest_V(pent->v.origin, 80.0f, -1);
-					if (nearestWP != -1 && !WaypointAvailable(nearestWP, pBot->current_team))
-						continue;
-
-					can_pickup = true;
-				}
-
-				// check if entity is a back pack
-				else if (std::strcmp("info_tfgoal", item_name) == 0) {
-					if (pBot->ammoStatus == AMMO_UNNEEDED || pent->v.owner != nullptr || pent->v.model == 0)
-						continue;
-
-					// check if the item is not visible (i.e. has not respawned)
-					if (pent->v.effects & EF_NODRAW)
-						continue;
-
-					char temp[64];
-					char mdlname[64] = "\0";
-
-					std::strncpy(temp, STRING(pent->v.model), 64);
-					temp[63] = '\0';
-
-					// cut pent->v.model down in size from:
-					// "models/backpack.mdl"
-					if (std::strlen(temp) >= 8) {
-						std::strncpy(mdlname, temp + (static_cast<int>(std::strlen(temp)) - 8), 4);
-						mdlname[63] = '\0';
-					}
-
-					// ignore the item if it's not a backpack
-					if (std::strncmp(mdlname, "pack", 4) != 0)
-						continue;
-
-					// ignore this item if it's on an unavailable waypoint
-					const int nearestWP = WaypointFindNearest_V(pent->v.origin, 80.0f, -1);
-					if (nearestWP != -1 && !WaypointAvailable(nearestWP, pBot->current_team))
-						continue;
-
-					can_pickup = true;
-				}
-
-				// check if entity is a dispenser  // Fixed for Foxbot 0.79? [APG]RoboCop[CL]
-				else if (std::strcmp("building_dispenser", item_name) == 0) {
+				// Local steering handles passing backpacks without scheduling detours.
+                if (std::strcmp("building_dispenser", item_name) == 0) {
+                    if(vulpine::ai::enemyDepot(pBot,pent))continue;
 					// check if the item is not visible (i.e. has not respawned)
 					if (pent->v.effects & EF_NODRAW)
 						continue;
@@ -1366,7 +1296,8 @@ void BotFindItem(bot_t* pBot) {
 					//	can_pickup = true;
 				} // [APG]RoboCop[CL]
 				else if (std::strcmp("building_sentrygun", item_name) == 0) {
-					if (pEdict->v.playerclass != TFC_CLASS_ENGINEER || pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < 140 || pBot->current_team != UTIL_GetTeam(pent))
+					// fieldRepair handles neighboring guns without a navigation job.
+                    if (pent != pBot->sentry_edict || pEdict->v.playerclass != TFC_CLASS_ENGINEER || pBot->m_rgAmmo[weapon_defs[TF_WEAPON_SPANNER].iAmmo1] < 140 || pBot->current_team != UTIL_GetTeam(pent))
 						continue;
 
 					static char modelName[24]; // static for speed reasons
@@ -1395,7 +1326,8 @@ void BotFindItem(bot_t* pBot) {
 						continue;
 
 					// if it's an enemy teleporter maybe set up a job to attack it
-					const int TeleportTeam = BotTeamColorCheck(pent);
+					const int TeleportTeam = vulpine::ai::padTeam(pent);
+                    if(TeleportTeam<0)continue;
 					if (vulpine::ai::usesDamLayout() && TeleportTeam!=pBot->current_team) continue; // drive() handles hostile pads
                     if (pBot->current_team != TeleportTeam && !TeamsAreAllied(pBot->current_team, TeleportTeam)) {
 						newJob = InitialiseNewJob(pBot, JOB_ATTACK_TELEPORT);
@@ -1406,23 +1338,15 @@ void BotFindItem(bot_t* pBot) {
 						}
 					}
 
-					// is this an allied Teleporter the bot hasn't used before?
-               else if (bot_can_use_teleporter == true && pent->v.iuser1 == W_FL_TFC_TELEPORTER_ENTRANCE) {
-						// if the bot doesn't know where this entrance goes, give it a test run
-						const int telePairIndex = BotRecallTeleportEntranceIndex(pBot, pent);
-						if (telePairIndex == -1                            // unknown entrance
-							|| pBot->telePair[telePairIndex].exitWP == -1) // unknown exit
-						{
-							newJob = InitialiseNewJob(pBot, JOB_USE_TELEPORT);
-							if (newJob != nullptr) {
-								newJob->object = pent;
-								newJob->waypoint = WaypointFindNearest_E(pent, 500.0f, pBot->current_team);
-								newJob->waypointTwo = -1; // remember that destination is unknown
-								if (SubmitNewJob(pBot, JOB_USE_TELEPORT, newJob) == true)
-									return;
-							}
-						}
-					}
+                    else if(bot_can_use_teleporter && pent->v.iuser1==W_FL_TFC_TELEPORTER_ENTRANCE &&
+                            !scannedPads && !BufferContainsJobType(pBot,JOB_USE_TELEPORT)){
+                        scannedPads=true;
+                        auto found=vulpine::ai::chooseEntrance(pBot,pBot->goto_wp,true);
+                        if(found.pad && (newJob=InitialiseNewJob(pBot,JOB_USE_TELEPORT))){
+                            vulpine::ai::rememberChoice(*newJob,found);
+                            if(SubmitNewJob(pBot,JOB_USE_TELEPORT,newJob))return;
+                        }
+                    }
 				}
 				// check if entity is armor...
 				else if (std::strncmp("item_armor", item_name, 10) == 0) {
@@ -1588,7 +1512,7 @@ void BotFindItem(bot_t* pBot) {
 // This function can be used periodically to get bots to spot flags that
 // are quite far away so that they can home in on them.
 static void BotFlagSpottedCheck(bot_t* pBot) {
-    if(vulpine::ai::usesDamLayout() && vulpine::ai::engineer(pBot)) return;
+    if(vulpine::ai::usesDamLayout() && vulpine::ai::engineer(pBot) && !vulpine::ai::recoveryOwner(pBot)) return;
 	if (pBot->bot_has_flag || BufferedJobIndex(pBot, JOB_PICKUP_FLAG) != -1)
 		return;
 
@@ -1697,6 +1621,16 @@ static void BotAmmoCheck(bot_t* pBot) {
 // proximity to other players.  This returns an edict pointer
 // to any player the bot is trying to get around, NULL otherwise.
 edict_t* BotContactThink(bot_t* pBot) {
+    // Normal foot traffic is resolved once using the final velocity.
+    if(vulpine::ai::groundTraffic(pBot)){
+        Vector a=vulpine::ai::standing(pBot->pEdict->v)+Vector(0,0,3);
+        const float yaw=pBot->pEdict->v.ideal_yaw*.01745329252f;
+        TraceResult hit{};
+        g_engfuncs.pfnTraceHull(a,a+Vector(std::cos(yaw),std::sin(yaw),0)*84.f,0,1,pBot->pEdict,&hit);
+        auto* e=hit.pHit;
+        if(e && ((e->v.flags&(FL_CLIENT|FL_FAKECLIENT)) || vulpine::ai::dispenser(e)))return e;
+        return nullptr;
+    }
 	if (pBot->f_snipe_time > pBot->f_think_time)
 		return nullptr;
 
@@ -2396,6 +2330,8 @@ bool VulpineSupportCall(edict_t* patient){
 // According to Botman some sound stuff is handled by the client(such as
 // footsteps).  But this function still works on Listen and Dedicated servers.
 void BotSoundSense(edict_t* pEdict, const char* pszSample, const float fVolume) {
+    vulpine::ai::detSound(pEdict,pszSample,fVolume);
+    vulpine::ai::sentrySound(pEdict,pszSample,fVolume);
 	if (pEdict == nullptr)
 		return;
 
@@ -2618,7 +2554,7 @@ int BotRecallTeleportEntranceIndex(const bot_t* pBot, const edict_t* const telep
 		return -1;
 
 	for (int i = 0; i < MAX_BOT_TELEPORTER_MEMORY; i++) {
-		if (pBot->telePair[i].entrance == teleportEntrance)
+		if (pBot->telePair[i].entrance == teleportEntrance && pBot->telePair[i].serial == teleportEntrance->serialnumber)
 			return i;
 	}
 
@@ -2630,7 +2566,7 @@ int BotRecallTeleportEntranceIndex(const bot_t* pBot, const edict_t* const telep
 // Or -1 if none were free.
 int BotGetFreeTeleportIndex(const bot_t* pBot) {
 	for (int i = 0; i < MAX_BOT_TELEPORTER_MEMORY; i++) {
-		if (FNullEnt(pBot->telePair[i].entrance) || pBot->telePair[i].entranceWP == -1 || pBot->telePair[i].exitWP == -1)
+		if (FNullEnt(pBot->telePair[i].entrance) || pBot->telePair[i].entrance->free || pBot->telePair[i].entrance->serialnumber != pBot->telePair[i].serial || pBot->telePair[i].entranceWP == -1 || pBot->telePair[i].exitWP == -1)
 			return i;
 	}
 
@@ -2761,9 +2697,10 @@ static void BotGrenadeAvoidance(bot_t* pBot) {
 	edict_t* threatEnt = nullptr;
 	while (avoid_action == avoid_no_action && (pent = FIND_ENTITY_IN_SPHERE(pent, search_source, 250)) != nullptr && !FNullEnt(pent)) {
 		if (pent->v.classname == 0)
-			continue;
-
-		std::strncpy(classname, STRING(pent->v.classname), 30);
+            continue;
+        if (vulpine::ai::groundTraffic(pBot) && vulpine::ai::looseGrenade(pent))
+            continue; // the 360 degree escape check owns ground movement
+        std::strncpy(classname, STRING(pent->v.classname), 30);
 		classname[29] = '\0';
 
 		// beware MIRVIN Marvin!
@@ -3862,7 +3799,9 @@ void BotThink(bot_t* pBot) {
 	pBot->pEdict->v.flags |= FL_FAKECLIENT;
 
 	// Fix by Cheeseh (RCBot)
-	const float msecval = (gpGlobals->time - pBot->fLastRunPlayerMoveTime) * 1000.0f;
+	// RunPlayerMove takes a byte. A late tick must not wrap 256 ms to zero.
+    const float msecval=std::clamp((gpGlobals->time-pBot->fLastRunPlayerMoveTime)*1000.f,0.f,255.f);
+    vulpine::ai::moveSeconds[pBot-bots]=msecval*.001f;
 	pBot->fLastRunPlayerMoveTime = gpGlobals->time;
 
 	constexpr float fUpdateInterval = 1.0f / 60.0f; // update at 60 fps
@@ -3874,6 +3813,7 @@ void BotThink(bot_t* pBot) {
 
 	pBot->pEdict->v.button = 0;
     vulpine::ai::syncLevel(pBot);
+    vulpine::ai::readFlight(pBot);
     {
         auto& m=vulpine::ai::state[pBot-bots];
         if(m.player==pBot->pEdict && m.held && (botdontmove || botdontshoot ||
@@ -4031,27 +3971,53 @@ void BotThink(bot_t* pBot) {
     vulpine::ai::observeGuns(pBot);
     vulpine::ai::traceCarry(pBot);
     vulpine::ai::readyCannon(pBot);
+    vulpine::ai::reconcileSentry(pBot);
     vulpine::ai::rotateGateGun(pBot);
+    if(!botdontshoot && vulpine::ai::consumeUse(pBot)){
+        FakeClientCommand(pBot->pEdict,"detdispenser",nullptr,nullptr);
+        pBot->f_dispenserDetTime=0;
+        pBot->has_dispenser=false;
+        pBot->dispenser_edict=nullptr;
+    }
     vulpine::ai::watchPad(pBot);
-    const bool gunInView=vulpine::ai::sightGun(pBot);
-    const bool escaping=vulpine::ai::escapeDue(pBot);
+    vulpine::ai::retireGateDepot(pBot);
+    vulpine::ai::readGates(pBot);
+    const bool gunInView=!vulpine::ai::ammoTrips[pBot-bots].active && vulpine::ai::sightGun(pBot);
+    const bool escaping=vulpine::ai::escapeDue(pBot)||vulpine::ai::evadeSound(pBot);
     const bool ashore=!escaping && vulpine::ai::shoreAim(pBot);
-    const bool stoppingThief=!escaping && !ashore && vulpine::ai::stopFlagTheft(pBot);
+    const bool ammoTrip=!escaping && !ashore && !botdontmove && vulpine::ai::ammoRefill(pBot);
+    const bool stoppingThief=!ammoTrip && !escaping && !ashore && vulpine::ai::stopFlagTheft(pBot);
     // Use a clear shot at a sentry before spending the same grenade on
     // movement. A carrier and time-critical class tasks get first refusal.
-    if(!escaping && !ashore && !stoppingThief && !gunInView && !pBot->bot_has_flag &&
-       !pBot->sentryThrow.gun && !vulpine::ai::gateRun(pBot) && !vulpine::ai::gateClaim(pBot) &&
-       !vulpine::ai::pipeDuty(pBot) && !vulpine::ai::buildingHere(pBot) && !vulpine::ai::tending(pBot) &&
-       !vulpine::ai::requested(pBot) && !vulpine::ai::closeBuild(pBot))
+    if(!ammoTrip && !escaping && !ashore && !stoppingThief && !pBot->bot_has_flag &&
+       !pBot->sentryThrow.gun && !vulpine::ai::requested(pBot) &&
+       !vulpine::ai::closeBuild(pBot) && !vulpine::ai::urgentRepair(pBot))
         vulpine::ai::considerSentryThrow(pBot);
-    const bool committed=escaping || ashore || stoppingThief || (!gunInView && (vulpine::ai::usesDamLayout()?vulpine::ai::drive(pBot):vulpine::ai::universal(pBot)));
+    vulpine::ai::readObjective(pBot);
+    vulpine::ai::cancelOldPickups(pBot);
+    // Both pad types matter even on an unprofiled map. Do this before
+    // routine advance orders. Time-sensitive actions retain control.
+    const auto& routeState=vulpine::ai::state[pBot-bots];
+    const bool padShot=!ammoTrip && !escaping && !ashore && !stoppingThief && !gunInView &&
+        routeState.mode==vulpine::ai::Free && !routeState.assisting &&
+        !vulpine::ai::assembling(pBot) && !vulpine::ai::closeBuild(pBot) &&
+        vulpine::ai::destroyExit(pBot);
+    const bool localRepair=!ammoTrip && !escaping && !ashore && !stoppingThief && !padShot && !botdontmove &&
+        pBot->pEdict->v.playerclass==TFC_CLASS_ENGINEER && !vulpine::ai::tactics(pBot) &&
+        vulpine::ai::fieldRepair(pBot,true);
+    const bool committed=escaping || ammoTrip || ashore || stoppingThief || padShot || localRepair || (!gunInView && (vulpine::ai::usesDamLayout()?vulpine::ai::drive(pBot):vulpine::ai::universal(pBot)));
     const float steeringYaw=pBot->pEdict->v.v_angle.y;
     const bool flagRun=(vulpine::ai::usesDamLayout() && pBot->bot_has_flag && pBot->current_team==0) || (committed && vulpine::profiles::runner(pBot));
     // This decision is independent of BotFight. The rifle and assault
     // cannon have their own combat loops, and some maps have no graph.
     if(!committed || (flagRun && !escaping && !ashore))vulpine::ai::considerSentryThrow(pBot);
     vulpine::ai::GunAim gunAim{};
-    const bool movingHeavy=committed && !escaping && !ashore && !stoppingThief && vulpine::ai::advanceCannon(pBot);
+    const bool movingHeavy=committed && !ammoTrip && !padShot && !escaping && !ashore && !stoppingThief && vulpine::ai::advanceCannon(pBot);
+    if(committed && !ammoTrip && !padShot && !movingHeavy && !escaping && !ashore && !stoppingThief &&
+       vulpine::ai::guards[pBot-bots].active && pBot->enemy.ptr && !pBot->nadePrimed &&
+       !pBot->sentryThrow.gun && !pBot->bot_has_flag && !vulpine::ai::specialist(pBot) &&
+       pBot->current_team==1 && vulpine::ai::guards[pBot-bots].spawn==pBot->last_spawn_time)
+        BotFight(pBot);
     if(!committed) {
 	// Check again after enemy selection, which can clear the target immediately
 	// after a kill while the grenade still needs to be aimed away.
@@ -4117,7 +4083,11 @@ void BotThink(bot_t* pBot) {
 	if (pBot->f_duck_time >= pBot->f_think_time)
 		pBot->pEdict->v.button |= IN_DUCK;
 
-	// v7 smooth turning, beta
+	vulpine::ai::steadyPost(pBot);
+    const float rifleYaw=pBot->pEdict->v.v_angle.y;
+    const bool takingLane=!ammoTrip && !gunInView && !escaping && !ashore && !clearingRung &&
+        vulpine::ai::gateRifle(pBot);
+    // v7 smooth turning, beta
 	int speed = 12;
 	float diff = -pBot->pEdict->v.v_angle.x;
 	// up down
@@ -4168,7 +4138,7 @@ void BotThink(bot_t* pBot) {
 	if (pBot->f_move_speed >= pBot->f_max_speed - 0.1f)
 		pBot->pEdict->v.button |= IN_FORWARD;
 
-    // Sample the stock preference once to start a run. Nearby markers
+    // Honor the stock preference when starting an unprofiled run. Nearby markers
     // are common on straight routes. Use the actual route, hull, and
     // footing checks in hop() instead of rejecting short graph edges.
     auto& hopState=vulpine::ai::hops[pBot-bots];
@@ -4179,7 +4149,7 @@ void BotThink(bot_t* pBot) {
     if(!vulpine::ai::tactics(pBot) && bot_bhop>0 && vulpine::ai::grounded(pBot) &&
        pBot->f_bunnyHopTime<=pBot->f_think_time && vulpine::ai::indexOK(pBot->current_wp) &&
        (linkingHop || pBot->f_move_speed>=vulpine::ai::hopPace(pBot)*.8f) &&
-       pBot->last_spawn_time+2.f<pBot->f_think_time &&
+       pBot->last_spawn_time+.45f<pBot->f_think_time &&
        !(waypoints[pBot->current_wp].flags&W_FL_SNIPER) &&
        (!pBot->enemy.ptr || pBot->bot_has_flag) &&
        !BufferContainsJobType(pBot,JOB_ROCKET_JUMP) &&
@@ -4187,15 +4157,17 @@ void BotThink(bot_t* pBot) {
        CVAR_GET_FLOAT("sv_airaccelerate")>=4.f &&
        !(BotCheckWallOnLeft(pBot) && BotCheckWallOnRight(pBot))){
         stockHop=linkingHop || random_long(1,100)<=bot_bhop;
-        if(!stockHop)pBot->f_bunnyHopTime=pBot->f_think_time+.3f;
+        if(!stockHop)pBot->f_bunnyHopTime=pBot->f_think_time+.075f;
     }
 
 	/////////////////////////////////////////////////
 	// THIS FUNCTION ACTUALLY MOVES THE BOT INGAME //
     // Local alignment requests were expressed relative to the view at
     // the beginning of this turn. Account for yaw before RunPlayerMove.
-    if(!committed && vulpine::profiles::active(pBot) && vulpine::ai::buildingHere(pBot))vulpine::ai::reproject(pBot,steeringYaw);
-    if(!committed && vulpine::ai::supply[pBot-bots].steered==pBot->f_think_time)
+    if(ammoTrip && vulpine::ai::ammoTrips[pBot-bots].local)vulpine::ai::reproject(pBot,steeringYaw);
+    else if(takingLane)vulpine::ai::reproject(pBot,rifleYaw);
+    else if(!committed && vulpine::profiles::active(pBot) && vulpine::ai::buildingHere(pBot))vulpine::ai::reproject(pBot,steeringYaw);
+    if(!takingLane && !committed && vulpine::ai::supply[pBot-bots].steered==pBot->f_think_time)
         vulpine::ai::reproject(pBot,steeringYaw);
     else if(!committed && vulpine::ai::liveGun(pBot) && pBot->currentJob>=0 && pBot->currentJob<JOB_BUFFER_MAX &&
        pBot->jobType[pBot->currentJob]==JOB_MAINTAIN_OBJECT &&
@@ -4211,7 +4183,7 @@ void BotThink(bot_t* pBot) {
             vulpine::ai::reproject(pBot,steeringYaw);
     }
     if(movingHeavy)vulpine::ai::reproject(pBot,steeringYaw);
-    else if(committed && (escaping || vulpine::ai::tactics(pBot) || pBot->pEdict->v.playerclass==TFC_CLASS_SPY)){
+    else if(!takingLane && committed && (escaping || vulpine::ai::tactics(pBot) || pBot->pEdict->v.playerclass==TFC_CLASS_SPY)){
         const auto mode=vulpine::ai::state[pBot-bots].mode;
         if(mode==vulpine::ai::Plant || mode==vulpine::ai::SpyPickupJump || mode==vulpine::ai::SpyEscape ||
            (mode==vulpine::ai::SpyApproach && vulpine::ai::ambush[pBot-bots].via<0) ||
@@ -4222,8 +4194,12 @@ void BotThink(bot_t* pBot) {
     if(!committed && !pBot->sentryThrow.gun && (gunInView || vulpine::ai::tactics(pBot)) && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER){
         bool dodging=vulpine::ai::dodge(pBot);
         overriding|=dodging;
-        if(!dodging && !gunInView){vulpine::ai::strafe(pBot);vulpine::ai::sniperSpace(pBot);}
-        if(!dodging && gunInView)vulpine::ai::trackGun(pBot);
+        if(!dodging && !gunInView && !takingLane){vulpine::ai::strafe(pBot);vulpine::ai::sniperSpace(pBot);}
+        if(!dodging && gunInView){
+            vulpine::ai::trackGun(pBot);
+            dodging=vulpine::ai::backFromGate(pBot);
+            overriding|=dodging;
+        }
         vulpine::ai::rifleInput(pBot,dodging);
     }
     if(!ashore && !(committed && vulpine::ai::state[pBot-bots].assisting))overriding|=vulpine::ai::afterHit(pBot);
@@ -4273,17 +4249,74 @@ void BotThink(bot_t* pBot) {
     // Resolve hop input last so ordinary navigation cannot put forward
     // movement back into the command sent to RunPlayerMove.
     const bool stockMap=!vulpine::ai::tactics(pBot);
-    if(!ashore && bot_bhop>0 && (!stockMap || stockHop || (hopState.inFlight && !vulpine::ai::grounded(pBot)))){
+    const bool steady=vulpine::ai::purposefulFeet(pBot);
+    // Locomotion is team independent. A normal objective order may
+    // drive a run, but never overwrite a prepared boost or precision job.
+    if(!steady && !(ammoTrip && vulpine::ai::ammoTrips[pBot-bots].local) && !ashore && bot_bhop>0 && !botdontmove && !guidedRung &&
+       (!stockMap || stockHop || (linkingHop && !vulpine::ai::grounded(pBot)))){
         const auto& motion=vulpine::ai::state[pBot-bots];
-        const bool running=!committed || vulpine::ai::gateJourney(pBot) || (motion.mode==vulpine::ai::Free && !motion.assisting && pBot->bot_has_flag);
+        const bool running=(!committed || vulpine::ai::gateJourney(pBot) ||
+            (motion.mode==vulpine::ai::Free && !motion.assisting)) &&
+            (!vulpine::ai::grounded(pBot) || !vulpine::ai::jumpRoom(pBot,pBot->pEdict->v.origin));
         if(vulpine::ai::hop(pBot,running && !overriding,CVAR_GET_FLOAT("sv_gravity"),
                    CVAR_GET_FLOAT("sv_airaccelerate"),stockMap) &&
            VulpineAutomatic() && vulpine::ai::grounded(pBot) && vulpine::ai::avoidSlime(pBot))
             hopState.inFlight=false;
     }else {hopState.inFlight=false;hopState.chainUntil=0;}
     if(!ashore)vulpine::ai::topOff(pBot);
+    if(steady && !escaping && !ashore && !guidedRung && !clearingRung && !pBot->nadePrimed &&
+       vulpine::ai::state[pBot-bots].mode==vulpine::ai::Free && !vulpine::ai::state[pBot-bots].assisting &&
+       BufferedJobIndex(pBot,JOB_GET_UNSTUCK)<0 && BufferedJobIndex(pBot,JOB_AVOID_AREA_DAMAGE)<0 &&
+       (!vulpine::ai::indexOK(pBot->current_wp) || !(waypoints[pBot->current_wp].flags&(W_FL_JUMP|W_FL_TFC_JUMP|W_FL_LADDER))))
+        pBot->pEdict->v.button&=~IN_JUMP;
+    if(!ammoTrip && !escaping && !ashore && !botdontmove && !vulpine::ai::buildingHere(pBot)){
+        const bool front=!pBot->current_team && pBot->pEdict->v.playerclass==TFC_CLASS_SNIPER &&
+            vulpine::ai::rifleAmmo(pBot);
+        if((front || !vulpine::ai::turbineClosed()) && !vulpine::ai::stageAway(pBot) &&
+           !vulpine::ai::turbineClosed())vulpine::ai::clearStand(pBot);
+    }
+    // escapeDue also owns the walk to the gate and the trip out.
+    // Keep teammate steering on both walks, without moving the setter.
+    if(!botdontmove && !ashore && (!escaping || vulpine::ai::packInTransit(pBot)) &&
+       !guidedRung && !clearingRung)
+        vulpine::ai::trafficInput(pBot);
+    if(!ammoTrip && !escaping && !ashore && !botdontmove && !guidedRung && !clearingRung &&
+       !vulpine::ai::buildingHere(pBot))vulpine::ai::yieldToGateSniper(pBot);
+    if(!escaping && !ashore && !botdontmove && !clearingRung)vulpine::ai::skirtFlag(pBot);
+    // Check the final view after combat, steering, and weapon changes.
+    // A movement rocket is owned by the jump controller.
+    if(pBot->pEdict->v.playerclass==TFC_CLASS_SOLDIER && pBot->current_weapon.iId==TF_WEAPON_RPG &&
+       vulpine::ai::state[pBot-bots].mode==vulpine::ai::Free &&
+       BufferedJobIndex(pBot,JOB_ROCKET_JUMP)<0 && vulpine::ai::hostileGun(pBot,pBot->enemy.ptr)){
+        auto& buttons=pBot->pEdict->v.button;
+        if(tracking && vulpine::ai::reactions[pBot-bots].hopAt==pBot->f_think_time)buttons|=IN_JUMP;
+        if((buttons&IN_ATTACK) && (!vulpine::ai::liveRpgHit(pBot,pBot->enemy.ptr) ||
+           !vulpine::ai::cleanLaunch(pBot,pBot->enemy.ptr->v.origin,165)))buttons&=~IN_ATTACK;
+    }
+    vulpine::ai::cabinHold(pBot);
+    if((pBot->pEdict->v.button&IN_JUMP) && vulpine::ai::rotorJump(pBot,vulpine::ai::standing(pBot->pEdict->v))){
+        pBot->pEdict->v.button&=~IN_JUMP;
+        pBot->f_bunnyHopTime=pBot->f_think_time+.3f;
+        hopState.inFlight=false;hopState.chainUntil=0;
+    }
+    // A checked cap flight has its own swept route. Keep the
+    // shoreline brake for ordinary hops, missed takeoffs and every
+    // other ground command, including the approach to the launch.
+    const auto& moveNow=vulpine::ai::state[pBot-bots];
+    if(!escaping && !ashore && !botdontmove && !guidedRung && !clearingRung &&
+       vulpine::ai::evadeLoose(pBot)){hopState.inFlight=false;hopState.chainUntil=0;}
+    const bool padTakeoff=committed && moveNow.mode==vulpine::ai::Air &&
+        moveNow.jump==pBot->f_think_time && (pBot->pEdict->v.button&IN_JUMP) &&
+        moveNow.carrying && pBot->bot_has_flag && moveNow.land==vulpine::ai::capFor(moveNow) &&
+        vulpine::ai::dryStep(pBot,vulpine::ai::wp(moveNow.land)) &&
+        vulpine::ai::dryStep(pBot,vulpine::ai::standing(pBot->pEdict->v));
+    if(!botdontmove && !padTakeoff && vulpine::ai::avoidBasin(pBot)){
+        hopState.inFlight=false;hopState.chainUntil=0;
+    }
 	/////////////////////////////////////////////////
-	g_engfuncs.pfnRunPlayerMove(pBot->pEdict, pBot->pEdict->v.v_angle, pBot->f_move_speed, pBot->f_side_speed, pBot->f_vertical_speed, static_cast<unsigned short>(pBot->pEdict->v.button), static_cast<byte>(0), static_cast<byte>(msecval));
+	if(!ammoTrip)vulpine::ai::keepGateCharge(pBot);
+    else if(vulpine::ai::meleeInHand(pBot))pBot->pEdict->v.button&=~IN_ATTACK;
+    g_engfuncs.pfnRunPlayerMove(pBot->pEdict, pBot->pEdict->v.v_angle, pBot->f_move_speed, pBot->f_side_speed, pBot->f_vertical_speed, static_cast<unsigned short>(pBot->pEdict->v.button), static_cast<byte>(0), static_cast<byte>(msecval));
 	//////////////////////////////////////////////////
 
 	// check if bots aim should still be affected by concussion and fire etc.
@@ -4495,7 +4528,7 @@ static void BotFight(bot_t* pBot) {
 	}
 
 	// detonate the bots dispenser if enemies are using it
-	if (!vulpine::ai::red(pBot) && !vulpine::ai::watchingPad(pBot) && pBot->f_dispenserDetTime > 0.5f // i.e. a valid time
+	if (pBot->current_team!=0 && !vulpine::ai::red(pBot) && !vulpine::ai::watchingPad(pBot) && pBot->f_dispenserDetTime > 0.5f // i.e. a valid time
 		&& pBot->f_dispenserDetTime < pBot->f_think_time && !FNullEnt(pBot->dispenser_edict)) {
 		FakeClientCommand(pBot->pEdict, "detdispenser", nullptr, nullptr);
 		pBot->f_dispenserDetTime = 0.0f;
@@ -4538,21 +4571,8 @@ static void BotCombatThink(bot_t* pBot) {
 			if (random_long(1, 1000) <= 300)
 				pBot->f_duck_time = pBot->f_think_time + 0.8f;
 		}
-		else // not a sniping sniper
-		{
-			// jump a lot if the enemy is a nearby soldier or pyro
-			// (extra annoying for the enemy!)
-			if (pBot->f_periodicAlert1 < pBot->f_think_time && (pBot->enemy.ptr->v.playerclass == TFC_CLASS_SOLDIER || pBot->enemy.ptr->v.playerclass == TFC_CLASS_PYRO) && pBot->bot_skill < 2 && pBot->enemy.f_seenDistance < 800.0f)
-				pBot->pEdict->v.button |= IN_JUMP;
-
-			// duck/jump randomly in battle
-			if (pBot->f_periodicAlertFifth < pBot->f_think_time && random_long(0, 120) < pBot->trait.aggression) {
-				if (random_long(1, 1000) < 501)
-					pBot->pEdict->v.button |= IN_JUMP;
-				else if (pBot->f_duck_time < pBot->f_think_time)
-					pBot->f_duck_time = pBot->f_think_time + 0.25f;
-			}
-		}
+        // Leave jumps to navigation and specific threat responses.
+        // Keep the weapon aimed while strafing in an ordinary fight.
 	}
 
 	// pursue the enemy?
