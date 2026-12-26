@@ -109,9 +109,13 @@ No. Everything from neural network calculations and predictive physics to automa
 <details>
 <summary><strong>How extensively has Vulpine been tested?</strong></summary>
 
-**Hands-on server testing.** We ran Vulpine 1.0.2 on a dedicated Linux server with bots on both teams. We reviewed game logs to see how bots moved, fought, and worked together. After adjusting their behavior, we repeated the same scenarios to check the results.
+**Hands-on server testing.** During development, Vulpine was tested in 12 full bot matches on dedicated Linux servers. Teams ranged from 5v5 to 12v12, with nearly five hours of game time across the series. Server logs were reviewed to see which routes flag carriers took, where Engineers built defenses, and how teams adapted after each capture.
 
-**Automated checks.** We tested route selection, class assignments, resupply decisions, and jump planning on stock and custom maps. We also tested automatic waypoint generation and verified that the Linux plugin loads and shuts down cleanly. In live play, jump results can vary with terrain, timing, and server settings.
+**Movement analysis.** Video replays and HLTV demo data from real players were analyzed to study jump timing, air strafing, and landing accuracy. Comparing where players looked with the direction they traveled showed how they carried speed through a turn.
+
+**Controlled jump trials.** Takeoff positions and jump timing were varied to measure how each affected height and forward speed. In two- and three-pipe launch trials, a run counted as a success only if the carrier landed alive on the capture point.
+
+**Automated checks.** Repeatable tests covered automatic waypoint generation, route selection, class assignments, resupply decisions, and hazard avoidance. The Linux plugin was also checked for clean startup and shutdown.
 
 </details>
 
