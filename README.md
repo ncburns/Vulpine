@@ -8,26 +8,26 @@
 > **Automatic waypoint generation**<br>
 > Vulpine can play maps that have no waypoint files. It reads the map geometry, finds walkable routes and objectives, and can save the routes for future matches. Existing FoXBot waypoints always take priority.
 
-[**↓ Download Vulpine 1.0.2**](./Vulpine_1.0.2.zip?raw=true) &nbsp;·&nbsp; [Release notes](https://github.com/ncburns/Vulpine/releases/tag/v1.0.2) &nbsp;·&nbsp; [Full changelog](./CHANGELOG.txt) &nbsp;·&nbsp; [Setup and rollback](./README.txt)
+[**Download Vulpine 1.0.2**](./Vulpine_1.0.2.zip?raw=true) &nbsp;·&nbsp; [Release notes](https://github.com/ncburns/Vulpine/releases/tag/v1.0.2) &nbsp;·&nbsp; [Full changelog](./CHANGELOG.txt) &nbsp;·&nbsp; [Setup and rollback](./README.txt)
 
 ## What's new in 1.0.2
 
-🧠 **Bots learn from experience**<br>
+**Bots learn from experience**<br>
 Teams remember failed attacks, share enemy sentry locations, and adapt their strategies as the match progresses. Bots can remember which pipe launches worked even after a server restart.
 
-🚀 **Advanced movement and trick jumps**<br>
+**Advanced movement and trick jumps**<br>
 Bots use bunnyhopping, air strafing, rocket jumps, concussion jumps, handheld grenade jumps, and combined rocket-grenade jumps. They check terrain, timing, and landing space before committing.
 
-🤝 **Human and bot coordination**<br>
+**Human and bot coordination**<br>
 Demomen can prepare two- or three-pipe launches for teammates and evaluate launch sites on unfamiliar maps. With friendly fire off, a nearby human flag carrier gets priority.
 
-🎯 **Smarter, class-specific combat**<br>
+**Smarter, class-specific combat**<br>
 Soldiers anticipate movement and aim for splash damage. Spies disguise as classes on the opposing team and calculate grenade trajectories. Snipers coordinate charged shots against separate sentry targets.
 
-🚩 **Adaptive team strategies**<br>
+**Adaptive team strategies**<br>
 Attackers exploit alternate routes, coordinate timed pushes, and respond to established defenses. Defenders divide responsibilities, protect objectives, and fall back as positions are lost.
 
-🛡️ **Improved environmental awareness**<br>
+**Improved environmental awareness**<br>
 Bots anticipate hazards, evade grenades and detpacks, navigate around players and buildings, and account for moving obstacles when planning their movement.
 
 ## How it works
