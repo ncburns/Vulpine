@@ -113,7 +113,9 @@ No. Everything from neural network calculations and predictive physics to automa
 
 **Movement analysis.** Video replays and HLTV demo data from real players were analyzed to study jump timing, air strafing, and landing accuracy. Comparing where players looked with the direction they traveled showed how they carried speed through a turn.
 
-**Controlled jump trials.** Takeoff positions and jump timing were varied to measure how each affected height and forward speed. In two- and three-pipe launch trials, a run counted as a success only if the carrier landed alive on the capture point.
+**Controlled jump trials.** Extensive timing trials were conducted for handheld grenade jumps, frag jumps, concussion jumps, rocket jumps, and combined rocket-grenade jumps. Takeoff speed, jump timing, detonation timing, firing sequences, and air strafing were evaluated to determine their effects on trajectory, distance, and landing accuracy. In one trial, a timing adjustment of just 70 milliseconds turned a missed landing into a successful capture.
+
+Two and three-pipe launches were also compared across multiple classes, approach angles, and server update rates. A successful landing required the flag carrier to survive and land directly on the capture point.
 
 **Automated checks.** Repeatable tests covered automatic waypoint generation, route selection, class assignments, resupply decisions, and hazard avoidance. The Linux plugin was also checked for clean startup and shutdown.
 
