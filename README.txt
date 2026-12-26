@@ -11,6 +11,13 @@ FoXBot’s bot system, adding smarter movement, class tactics, and
 team coordination while keeping your existing bot names, skill
 settings, and other FoXBot configuration intact.
 
+AUTOMATIC WAYPOINT GENERATION
+
+Vulpine can play maps that have no waypoint files. It reads the map
+geometry, finds walkable routes and objectives, and can save the
+routes for future matches. Existing FoXBot waypoints always take
+priority.
+
 DOES VULPINE REPLACE FOXBOT?
 
 Only the plugin that Metamod loads. Vulpine includes the FoXBot code
@@ -19,6 +26,39 @@ files, and waypoints. Keep your FoXBot data folder and switch the
 FoXBot entry in plugins.ini to Vulpine. Run only Vulpine. There’s no
 need to set up your bots again.
 
+WHAT'S NEW IN 1.0.2
+
+- Bots learn from experience. Teams remember failed attacks, share
+  enemy sentry locations, and adapt their strategies as the match
+  progresses. Bots can remember which pipe launches worked even
+  after a server restart.
+
+- Advanced movement and trick jumps. Bots use bunnyhopping, air
+  strafing, rocket jumps, concussion jumps, handheld grenade jumps,
+  and combined rocket-grenade jumps. They check terrain, timing, and
+  landing space before committing.
+
+- Human and bot coordination. Demomen can prepare two- or three-pipe
+  launches for teammates and evaluate launch sites on unfamiliar
+  maps. With friendly fire off, a nearby human flag carrier gets
+  priority.
+
+- Smarter, class-specific combat. Soldiers anticipate movement and
+  aim for splash damage. Spies disguise as classes on the opposing
+  team and calculate grenade trajectories. Snipers coordinate
+  charged shots against separate sentry targets.
+
+- Adaptive team strategies. Attackers exploit alternate routes,
+  coordinate timed pushes, and respond to established defenses.
+  Defenders divide responsibilities, protect objectives, and fall
+  back as positions are lost.
+
+- Improved environmental awareness. Bots anticipate hazards, evade
+  grenades and detpacks, navigate around players and buildings, and
+  account for moving obstacles when planning their movement.
+
+See CHANGELOG.txt for the full list of changes.
+
 UPGRADING FROM 1.0.1
 
 Stop the server and replace the Vulpine plugin for your platform.
@@ -26,8 +66,7 @@ Keep your existing Metamod entry, FoXBot configuration and waypoints.
 Restart the server, load a map and run meta list. Check for Vulpine
 1.0.2 with status RUN. Players joining the server need no extra files.
 
-For a new installation, see FIRST-TIME SETUP below. For a summary
-of movement, teamwork and class changes, see CHANGELOG.txt.
+For a new installation, see FIRST-TIME SETUP below.
 
 
 HOW IT WORKS

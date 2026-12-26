@@ -5,15 +5,18 @@ December 26, 2026
 
 Vulpine enhances FoXBot for Team Fortress Classic. It builds on FoXBot’s bot system, adding smarter movement, class tactics, and team coordination while keeping your existing bot names, skill settings, and other FoXBot configuration intact.
 
+**Automatic waypoint generation.** Vulpine can play maps that have no waypoint files. It reads the map geometry, finds walkable routes and objectives, and can save the routes for future matches. Existing FoXBot waypoints always take priority.
+
 [**Download Vulpine 1.0.2**](./Vulpine_1.0.2.zip?raw=true) · [Release notes](https://github.com/ncburns/Vulpine/releases/tag/v1.0.2) · [Full changelog](./CHANGELOG.txt) · [Setup and rollback](./README.txt)
 
 ## What's new in 1.0.2
 
-- **Flag carriers learn from failed runs.** When a sentry shuts down an approach, the next carrier can change routes while teammates focus on the gun.
-- **Demomen set up launches for bots and humans.** They can prepare two or three pipes, wait in cover and give a nearby human flag carrier priority. Successful setups can carry over to the next match.
-- **Teams make room at the gate.** Blue spreads out so Snipers can get a clear shot. Red gives Demomen space to plant, then fights through the opening.
-- **Bots resupply and return.** All nine combat classes can find ammo for an empty primary weapon. Engineers can help repair nearby equipment while keeping their own gun ready.
-- **Bots check the shot before firing.** Soldiers aim for splash damage and can jump to clear an obstacle. Spies can keep moving while lining up a grenade throw at a sentry.
+- **Bots learn from experience.** Teams remember failed attacks, share enemy sentry locations, and adapt their strategies as the match progresses. Bots can remember which pipe launches worked even after a server restart.
+- **Advanced movement and trick jumps.** Bots use bunnyhopping, air strafing, rocket jumps, concussion jumps, handheld grenade jumps, and combined rocket-grenade jumps. They check terrain, timing, and landing space before committing.
+- **Human and bot coordination.** Demomen can prepare two- or three-pipe launches for teammates and evaluate launch sites on unfamiliar maps. With friendly fire off, a nearby human flag carrier gets priority.
+- **Smarter, class-specific combat.** Soldiers anticipate movement and aim for splash damage. Spies disguise as classes on the opposing team and calculate grenade trajectories. Snipers coordinate charged shots against separate sentry targets.
+- **Adaptive team strategies.** Attackers exploit alternate routes, coordinate timed pushes, and respond to established defenses. Defenders divide responsibilities, protect objectives, and fall back as positions are lost.
+- **Improved environmental awareness.** Bots anticipate hazards, evade grenades and detpacks, navigate around players and buildings, and account for moving obstacles when planning their movement.
 
 ## How it works
 
