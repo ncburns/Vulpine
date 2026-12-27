@@ -109,7 +109,7 @@ No. Everything from neural network calculations and predictive physics to automa
 <details>
 <summary><strong>How extensively has Vulpine been tested?</strong></summary>
 
-**Hands-on playtesting and automated matches.** In addition to extensive playtesting throughout development, Vulpine was put through an automated series of 12 full bot matches on dedicated Linux servers. Teams ranged from 5v5 to 12v12, with nearly five hours of game time across the series. Server logs were reviewed to see which routes flag carriers took, where Engineers built defenses, and how teams adapted after each capture.
+**AI-controlled bots and analysis.** In addition to extensive hands-on playtesting throughout development, Vulpine was tested in 12 fully automated matches on dedicated Linux servers, with AI-controlled bots playing both sides. Teams ranged from 5v5 to 12v12, with nearly five hours of game time across the series. AI-assisted analysis of server logs examined route selection, flag progression, defensive positioning, class-specific behavior, and how teams adapted as each match progressed.
 
 **Movement analysis.** Video replays and HLTV demo data from real players were analyzed to study jump timing, air strafing, and landing accuracy. Comparing where players looked with the direction they traveled showed how they carried speed through a turn.
 
